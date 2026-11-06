@@ -322,6 +322,13 @@ export function getRouteIntelligence(from: string, to: string): RouteIntelligenc
  * the long tail keeps working for users but is marked noindex,follow.
  * ------------------------------------------------------------------ */
 
+// Existing URLs visible in the supplied Search Console report. Keep their
+// title, body and canonical unchanged while preserving search eligibility.
+export const PRESERVED_INDEXED_LEARN_PATHS: readonly string[] = [
+  '/learn/polygon/bridge-vs-swap',
+  '/learn/solana/bridge-ethereum-to-base',
+];
+
 // The 7 networks Dust Finder really scans.
 export const SCAN_CHAIN_SLUGS = ['ethereum', 'bsc', 'polygon', 'arbitrum', 'base', 'optimism', 'avalanche'] as const;
 
@@ -341,7 +348,8 @@ export const PRIORITY_TOPICS = [
 ] as const;
 
 export function isIndexableChainTopic(chain: string, topic: string): boolean {
-  return (SCAN_CHAIN_SLUGS as readonly string[]).includes(chain) && (PRIORITY_TOPICS as readonly string[]).includes(topic);
+  return PRESERVED_INDEXED_LEARN_PATHS.includes(`/learn/${chain}/${topic}`) ||
+    ((SCAN_CHAIN_SLUGS as readonly string[]).includes(chain) && (PRIORITY_TOPICS as readonly string[]).includes(topic));
 }
 
 export const PRIORITY_BRIDGE_SLUGS: readonly string[] = [

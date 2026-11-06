@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import BridgeGuide from "../../components/BridgeGuide";
+import BridgeRouteDetails from "../../components/BridgeRouteDetails";
+import { isIndexableBridgeRoute, wasIndexableBridgeRoute, getBridgeConnection, BRIDGE_REVIEW_DATE } from "../../lib/bridge-catalog";
 import JsonLd from "../../components/JsonLd";
-import { bridgePairs, topics, getRouteIntelligence, isIndexableBridge } from "../../learn/data";
+import { bridgePairs, topics, getRouteIntelligence } from "../../learn/data";
 import { SITE_URL, articleLd, breadcrumbLd, faqLd, type Faq } from "../../lib/seo";
 
 export const dynamicParams = false;
@@ -10,15 +14,15 @@ export async function generateStaticParams() { return bridgePairs.map(({ slug })
 export async function generateMetadata({ params }: { params: Promise<{ pair: string }> }): Promise<Metadata> {
   const { pair } = await params;
   const route = bridgePairs.find(p => p.slug === pair);
-  if (!route) return {};
+  if (!route) notFound();
   const title = `Bridge ${route.fromName} to ${route.toName}: Fees, Risks & Checklist`;
   const description = `Moving assets from ${route.fromName} to ${route.toName}? See the network differences, fee considerations and a safety checklist before you bridge.`;
   const url = `${SITE_URL}/bridge/${pair}`;
   return {
     title, description,
     alternates: { canonical: url },
-    // Only the highest-value routes are indexed; the rest stay usable but out of search.
-    robots: isIndexableBridge(pair) ? undefined : { index: false, follow: true },
+    // Preserve the previously indexable routes; add only provider-listed connections.
+    robots: isIndexableBridgeRoute(pair) ? undefined : { index: false, follow: true },
     openGraph: { title, description, url, type: "article", images: [{ url: "/og-image.png", width: 1200, height: 630 }] },
     twitter: { card: "summary_large_image", title, description, images: ["/og-image.png"] },
   };
@@ -27,11 +31,12 @@ export async function generateMetadata({ params }: { params: Promise<{ pair: str
 export default async function BridgePage({ params }: { params: Promise<{ pair: string }> }) {
   const { pair } = await params;
   const route = bridgePairs.find(p => p.slug === pair);
-  if (!route) return null;
+  if (!route) notFound();
+  if (!wasIndexableBridgeRoute(pair) && getBridgeConnection(pair)?.status === "listed") return <BridgeGuide route={route} />;
   const path = `/bridge/${pair}`;
   const intel = getRouteIntelligence(route.from, route.to);
-  const reverse = bridgePairs.find(p => p.from === route.to && p.to === route.from);
-  const related = bridgePairs.filter(p => p.slug !== pair && (p.from === route.from || p.to === route.to)).slice(0, 6);
+  const reverse = bridgePairs.find(p => p.from === route.to && p.to === route.from && isIndexableBridgeRoute(p.slug));
+  const related = bridgePairs.filter(p => p.slug !== pair && isIndexableBridgeRoute(p.slug) && (p.from === route.from || p.to === route.to)).slice(0, 6);
   const learnRelated = topics.filter(([slug]) => /bridge|cross-chain|wallet|gas|token/i.test(slug)).slice(0, 4);
 
   const faq: Faq[] = [
@@ -43,7 +48,7 @@ export default async function BridgePage({ params }: { params: Promise<{ pair: s
   return <div className="bg-[#0B0C10] text-white min-h-screen py-20 px-6">
     <article className="max-w-3xl mx-auto border border-white/5 bg-[#030303] p-8 md:p-16 rounded-3xl shadow-2xl">
       <JsonLd data={[
-        articleLd({ title: `Bridge ${route.fromName} to ${route.toName}`, description: `Route guide and safety checklist for ${route.fromName} to ${route.toName}.`, path, type: "TechArticle" }),
+        articleLd({ title: `Bridge ${route.fromName} to ${route.toName}`, description: `Route guide and safety checklist for ${route.fromName} to ${route.toName}.`, path, modified: BRIDGE_REVIEW_DATE, type: "TechArticle" }),
         breadcrumbLd([{ name: "Home", path: "/" }, { name: "Bridge routes", path: "/bridge" }, { name: `${route.fromName} to ${route.toName}`, path }]),
         faqLd(faq),
       ]} />
@@ -52,6 +57,7 @@ export default async function BridgePage({ params }: { params: Promise<{ pair: s
         <Link href="/bridge" className="hover:text-white">Bridge routes</Link>
       </nav>
       <header className="mb-12"><div className="text-pink-500 font-bold text-xs uppercase tracking-[0.3em] mb-4">Bridge Guide • Route Intelligence</div><h1 className="text-4xl md:text-6xl font-black leading-tight mb-6">Bridge {route.fromName} to {route.toName}</h1><p className="text-xl text-gray-400 italic font-light">Network differences, fees and safety checks before a {route.fromName} to {route.toName} transfer.</p></header>
+      <BridgeRouteDetails pair={pair} />
       <section className="space-y-8 text-gray-300 leading-relaxed text-lg">
         <div className="rounded-2xl border border-pink-500/30 bg-pink-500/5 p-6"><div className="text-xs font-bold uppercase tracking-widest text-pink-400 mb-2">Quick answer</div><p className="text-gray-200">To bridge from {route.fromName} to {route.toName}, select both networks in a route aggregator, compare the final received amount across routes, keep native {route.fromName} gas available and confirm the destination address before signing.</p></div>
         <p>{intel.architecture}</p>

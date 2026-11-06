@@ -1,13 +1,13 @@
 import { MetadataRoute } from 'next'
-import { topics, SCAN_CHAIN_SLUGS, INDEXED_NETWORK_HUBS, PRIORITY_TOPICS, PRIORITY_BRIDGE_SLUGS } from './learn/data'
+import { topics, SCAN_CHAIN_SLUGS, INDEXED_NETWORK_HUBS, PRIORITY_TOPICS, PRESERVED_INDEXED_LEARN_PATHS } from './learn/data'
 import { INTENTS } from './lib/seo-intents'
 import { POSTS } from './blog/posts'
 import { TOKEN_SLUGS } from './tokens/token-data'
 import { SITE_URL, LAST_UPDATED } from './lib/seo'
+import { INDEXABLE_BRIDGE_ROUTES, BRIDGE_REVIEW_DATE } from './lib/bridge-catalog'
 
-// Only pages with distinct, useful content are listed. The long tail
-// (hundreds of chain x topic and bridge-pair pages) stays reachable for users
-// but is noindex and kept out of the sitemap so Google focuses on what matters.
+// Preserve all existing sitemap URLs. Expand bridge guides only for listed
+// provider connections; unverified routes and long-tail topic copies stay out.
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date(LAST_UPDATED)
   const e = (path: string, priority: number, changeFrequency: 'daily' | 'weekly' | 'monthly' | 'yearly' = 'monthly') => ({
@@ -18,7 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     e('', 1, 'daily'),
     e('/learn', 0.9, 'weekly'),
     e('/blog', 0.9, 'weekly'),
-    e('/bridge', 0.8, 'weekly'),
+    { ...e('/bridge', 0.8, 'weekly'), lastModified: new Date(BRIDGE_REVIEW_DATE) },
     e('/tokens', 0.8, 'weekly'),
     e('/learn/network', 0.7, 'weekly'),
     e('/faq', 0.7),
@@ -33,6 +33,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...topics.map(([s]) => e(`/learn/${s}`, 0.65)),
     ...INDEXED_NETWORK_HUBS.map((c) => e(`/learn/network/${c}`, 0.6)),
     ...SCAN_CHAIN_SLUGS.flatMap((c) => PRIORITY_TOPICS.map((t) => e(`/learn/${c}/${t}`, 0.5))),
-    ...PRIORITY_BRIDGE_SLUGS.map((s) => e(`/bridge/${s}`, 0.6)),
+    ...PRESERVED_INDEXED_LEARN_PATHS.map((path) => e(path, 0.5)),
+    ...INDEXABLE_BRIDGE_ROUTES.map(({ slug }) => ({ ...e(`/bridge/${slug}`, 0.6), lastModified: new Date(BRIDGE_REVIEW_DATE) })),
   ]
 }
