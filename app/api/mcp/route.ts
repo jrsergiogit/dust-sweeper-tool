@@ -1,4 +1,4 @@
-import { cursorPattern, readCursor, saveCursor } from './cursors';
+import { StorageFailure, cursorPattern, readCursor, saveCursor } from './cursors';
 import { NextRequest } from 'next/server';
 import { rateAllowed, readSmallJson } from '../../lib/server/request-guard';
 import { GET as tokenRisk } from '../token-security/route';
@@ -65,7 +65,7 @@ export async function POST(req:NextRequest){
   id=msg.id;
   const p=msg.params===undefined?{}:msg.params;
   if(!isObj(p))return err(-32602,'Invalid parameters');
-  if(msg.method==='initialize')return ok({protocolVersion:typeof p.protocolVersion==='string'&&versions.includes(p.protocolVersion)?p.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'dust-sweeper-readonly',version:'1.0.0-rc.2.2'},instructions});
+  if(msg.method==='initialize')return ok({protocolVersion:typeof p.protocolVersion==='string'&&versions.includes(p.protocolVersion)?p.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'dust-sweeper-readonly',version:'1.0.0-rc.2.3'},instructions});
   if(msg.method==='ping')return ok({});
   if(msg.method==='tools/list')return ok({tools});
   if(msg.method!=='tools/call')return err(-32601,'Method not found');
@@ -98,14 +98,14 @@ export async function POST(req:NextRequest){
       if(!await rateAllowed(req,'mcp-resume',30,3600))
         return result({error:'Resume limit reached. Retry later.'},true);
       try { continuation=await readCursor(a.continuation); }
-      catch { return result({error:'Pagination storage unavailable. Retry later.',code:'storage_unavailable'},true); }
+      catch (e) { return result({storageStage:e instanceof StorageFailure?e.stage:'unknown',error:'Pagination storage unavailable. Retry later.',code:'storage_unavailable'},true); }
       if(!continuation) return result({error:'Unknown or expired continuation. Ask before restarting.',code:'cursor_missing'},true);
     }
     const data=await scanPortfolio({wallet:target.toLowerCase(),limit:tool.name==='scan_wallet'?null:threshold,selection,continuation,signal:req.signal,apiKey,allowPage,deadline});
     if(data.nextCursor){
       try { data.nextCursor=await saveCursor(data.nextCursor,data.cursorExpires); }
-      catch {
-        return result({...data,nextCursor:null,partial:true,paginationComplete:false,
+      catch (e) {
+        return result({...data,storageStage:e instanceof StorageFailure?e.stage: 'unknown',nextCursor:null,partial:true,paginationComplete:false,
           continuationAvailable:false,storageWarning:'Cannot save continuation. Results are partial. Ask before restarting.'},'error' in data);
       }
     }
