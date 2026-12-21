@@ -140,14 +140,15 @@ export async function scanPortfolio(opts:Options){
   const coverageIncomplete=!paginationComplete||state.failed.length>0||state.unknownNetworkFailure||state.skipped>0;
   assets.sort((a,b)=>(b.valueUsd??0)-(a.valueUsd??0)||a.chainId-b.chainId||(a.contract??'').localeCompare(b.contract??''));
   const nextCursor=resumable?encode(state,apiKey,aad):null;
-  if(successfulPages===0&&!paginationComplete)return {error:'Scan paused or provider unavailable. Retry later if limits permit.',code:stopReason,nextCursor,paginationComplete:false,partial:true};
+  const cursorExpires=state.expires;
+  if(successfulPages===0&&!paginationComplete)return {error:'Scan paused or provider unavailable. Retry later if limits permit.',code:stopReason,cursorExpires,nextCursor,paginationComplete:false,partial:true};
   return {
     source:'Alchemy',wallet,thresholdUsd:limit,networksRequested:chosen.map(n=>n.name),
     failedNetworks:chosen.filter(n=>state.failed.includes(n.chainId)).map(n=>n.name),
     failedChainIds:state.failed,unknownNetworkFailure:state.unknownNetworkFailure,
     providerCallsThisRequest:calls,providerPagesEncountered:state.pages,
     paginationComplete,morePages:!paginationComplete,stopReason,
-    continuationUsed:isContinuation,nextCursor,skippedInSegment:segmentSkipped,
+    continuationUsed:isContinuation,cursorExpires,nextCursor,skippedInSegment:segmentSkipped,
     skippedSoFar:state.skipped,duplicatesInSegment:duplicates,unpricedInSegment:segmentUnpriced,unpricedSoFar:state.unpriced,
     partial:coverageIncomplete||(limit!==null&&state.unpriced>0),balanceCoverageIncomplete:coverageIncomplete,
     valuationIncomplete:coverageIncomplete||state.unpriced>0||!Number.isFinite(subtotal),

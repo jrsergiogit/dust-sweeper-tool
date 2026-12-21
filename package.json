@@ -17,6 +17,7 @@
     "@lifi/widget": "3.28.0",
     "@mysten/dapp-kit": "^1.0.6",
     "@mysten/sui": "^2.26.2",
+    "@neondatabase/serverless": "1.2.2",
     "@solana/wallet-adapter-base": "^0.9.27",
     "@solana/wallet-adapter-coinbase": "^0.1.23",
     "@solana/wallet-adapter-react": "^0.15.39",
