@@ -108,21 +108,21 @@ export default function FinderIntro({ toolIcon, address, busy, error, onAddressC
       </div>
       <p id="finder-help" className="mt-3 text-sm leading-6 text-gray-300">Read-only scan. No wallet connection required.</p>
       <NetworkStrip/>
-      <section aria-labelledby="listing-title" className="mt-9 sm:mt-11">
-        <div className="mx-auto max-w-5xl border-t border-white/25 pt-7 sm:pt-9">
-          <h2 id="listing-title" className="text-xl font-bold sm:text-2xl">Listed on:</h2>
-          <p className="mt-2 text-sm text-gray-300 sm:text-base">Find Dust Sweeper Tool in independent Web3 directories.</p>
+      <section aria-labelledby="listing-title" className="mt-7 sm:mt-8">
+        <div className="mx-auto max-w-5xl border-t border-white/15 pt-5">
+          <h2 id="listing-title" className="text-base font-semibold">Listed on:</h2>
+          <p className="mt-1 text-sm text-gray-400">Find Dust Sweeper Tool in independent Web3 directories.</p>
         </div>
-        <div className="mt-6 grid gap-3 lg:grid-cols-2">
+        <div className="mx-auto mt-4 grid max-w-xs gap-3 sm:max-w-[600px] sm:grid-cols-2">
           {[
             ['Alchemy','/alchemy-logo.png','https://www.alchemy.com/dapps/dust-sweeper-tool'],
             ['DappRadar','/dappradar-logo.png','https://dappradar.com/dapp/dust-sweeper-tool'],
           ].map(([name,logo,url]) => (
             <a key={name} href={url} target="_blank" rel="noopener noreferrer"
               aria-label={`View our listing on ${name} (opens in a new tab)`}
-              className="group flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-purple-200/60 bg-white/[0.025] px-3 transition hover:border-purple-200 hover:bg-purple-500/10 sm:min-h-[104px] sm:px-9">
-              <img src={logo} alt={name} className="h-auto w-[45%] max-w-[220px]"/>
-              <span className="shrink-0 rounded-xl border border-purple-200/70 px-2 py-3 text-xs font-medium text-purple-100 group-hover:bg-purple-500/20 sm:px-5 sm:text-base">View our listing <ExternalArrow/></span>
+              className="group flex min-h-14 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-4 transition hover:border-purple-300/50 hover:bg-purple-500/10">
+              <img src={logo} alt={name} className="h-auto w-[45%] max-w-[120px]"/>
+              <span className="shrink-0 text-xs font-medium text-purple-200 underline underline-offset-4 group-hover:text-white">View our listing <ExternalArrow/></span>
             </a>
           ))}
         </div>
