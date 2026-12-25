@@ -18,6 +18,7 @@ const NETWORK_CHAIN_IDS: Record<string, number> = {
   'eth-mainnet': 1,
   'bnb-mainnet': 56,
   'polygon-mainnet': 137,
+  'matic-mainnet': 137,
   'arb-mainnet': 42161,
   'base-mainnet': 8453,
   'opt-mainnet': 10,
@@ -103,50 +104,61 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let response: Response;
-  try {
-    response = await fetch(
-    `https://api.g.alchemy.com/data/v1/${apiKey}/assets/tokens/by-address`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      cache: 'no-store',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
-      body: JSON.stringify({
-        addresses: [
-          {
-            address,
-            networks: [...NETWORKS]
-          }
-        ],
-        withMetadata: true,
-        withPrices: true,
-        includeNativeTokens: true,
-        includeErc20Tokens: true
-      })
+  // Keep the provider cursor server-side. All pages share the original deadline.
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
+  const seen = new Set<string>();
+  const failed = new Set<string>();
+  const balances = new Map<string, any>();
+  let pageKey = '';
+  let moreResults = true;
+  while (!signal.aborted) {
+    try {
+      const response = await fetch(
+        `https://api.g.alchemy.com/data/v1/${apiKey}/assets/tokens/by-address`,
+        {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          cache: 'no-store', signal,
+          body: JSON.stringify({
+            addresses: [{ address, networks: [...NETWORKS] }],
+            withMetadata: true, withPrices: true, includeNativeTokens: true,
+            includeErc20Tokens: true, ...(pageKey ? {pageKey} : {}),
+          }),
+        }
+      );
+      if (!response.ok) {
+        if (pageKey) break;
+        const limited = response.status === 429;
+        return NextResponse.json({
+          error: limited ? 'The wallet service is busy. Please try again shortly.' : 'Unable to load wallet data right now. Please try again.',
+          category: limited ? 'rate_limited' : 'provider_error',
+        }, { status: limited ? 429 : 502, headers: { 'Cache-Control': 'no-store' } });
+      }
+      const data = await response.json();
+      if (!Array.isArray(data?.data?.tokens)) throw new Error('Invalid page');
+      if (Array.isArray(data?.error?.partialErrors)) {
+        for (const error of data.error.partialErrors) failed.add(String(error?.network || 'unknown'));
+      }
+      for (const token of data.data.tokens) {
+        if (!token?.network) { failed.add('unknown'); continue; }
+        const chain = NETWORK_CHAIN_IDS[token.network] ?? token.network;
+        const key = String(chain) + ':' + String(token.tokenAddress || 'native').toLowerCase();
+        balances.set(key, token);
+      }
+      const next = data.data.pageKey;
+      if (next == null || next === '') { moreResults = false; break; }
+      if (typeof next !== 'string' || seen.has(next)) break;
+      seen.add(next);
+      pageKey = next;
+    } catch {
+      if (pageKey) break;
+      return NextResponse.json({
+        error: signal.aborted ? 'The wallet service did not respond in time. Please try again.' : 'The wallet service returned an incomplete response. Please try again.',
+        category: signal.aborted ? 'timeout' : 'provider_error',
+      }, {status: signal.aborted ? 504 : 502, headers: {'Cache-Control':'no-store'}});
     }
-  );
-
-  } catch {
-    return NextResponse.json({ error: 'The wallet service did not respond in time. Please try again.', category: 'timeout' }, { status: 504, headers: { 'Cache-Control': 'no-store' } });
   }
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    return NextResponse.json({
-      error: response.status === 429 ? 'The wallet service is busy. Please try again shortly.' : 'Unable to load wallet data right now. Please try again.',
-      category: response.status === 429 ? 'rate_limited' : 'provider_error',
-    }, { status: response.status === 429 ? 429 : 502, headers: { 'Cache-Control': 'no-store' } });
-  }
-  if (!Array.isArray(data?.data?.tokens)) {
-    return NextResponse.json({ error: 'The wallet service returned an incomplete response. Please try again.', category: 'provider_error' }, { status: 502 });
-  }
-  const failedNetworks: string[] = [...new Set<string>(
-    (Array.isArray(data?.error?.partialErrors) ? data.error.partialErrors : [])
-      .map((entry: any) => String(entry.network || 'unknown')).filter(Boolean)
-  )];
-  const source = data.data.tokens;
+  const failedNetworks = [...failed];
+  const source = [...balances.values()];
 
   // IMPORTANT:
   // Every token with a positive wallet balance is returned.
@@ -238,7 +250,7 @@ export async function POST(request: NextRequest) {
 
     networks: NETWORKS,
     failedNetworks,
-    partial: failedNetworks.length > 0 || Boolean(data?.data?.pageKey),
-    moreResults: Boolean(data?.data?.pageKey),
+    partial: failedNetworks.length > 0 || moreResults,
+    moreResults,
   }, { headers: { 'Cache-Control': 'no-store' } });
 }

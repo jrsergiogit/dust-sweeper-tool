@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import WidgetMonitor from './components/WidgetMonitor';
 import FinderIntro from './components/FinderIntro';
 import { visibleAssets, displayAssetAmount } from './lib/finder-ux';
-import { type WidgetFeature, type WidgetState } from './lib/widget-tracker';
+import { failureCategory, simulationText, type WidgetFeature, type WidgetState } from './lib/widget-tracker';
 import { type PreflightState, checkInitialQuote } from './lib/preflight';
 import { recoveryAmounts, scanBuckets } from './lib/recovery-math';
 import { COMMISSION_WALLET, DENIED_EXCHANGES, NATIVE_ADDRESS, RECOVERY_FEE, RECOVERY_INTEGRATOR, RECOVERY_SLIPPAGE, RECOVERY_MAX_PRICE_IMPACT } from './lib/lifi-config';
@@ -80,6 +80,7 @@ const NATIVE_BY_NETWORK: Record<string, NativeTokenInfo> = {
   binancesmartchain: { name: 'BNB', symbol: 'BNB' },
 
   polygon: { name: 'Polygon', symbol: 'POL' },
+  maticmainnet: { name: 'Polygon', symbol: 'POL' },
   matic: { name: 'Polygon', symbol: 'POL' },
   polygonpos: { name: 'Polygon', symbol: 'POL' },
   polygonmainnet: { name: 'Polygon', symbol: 'POL' },
@@ -134,7 +135,7 @@ function getTokenDisplay(token: any): NativeTokenInfo {
   const rawAddress = String(token?.tokenAddress ?? token?.contractAddress ?? token?.address ?? '').trim();
   const normalizedAddress = rawAddress.toLowerCase();
   const isZeroAddress = !rawAddress || normalizedAddress === '0x0000000000000000000000000000000000000000' || normalizedAddress === '0x0000000000000000000000000000000000001010';
-  const chainIdForDisplay = String(token?.chainId ?? token?.chain_id ?? token?.networkId ?? token?.network_id ?? token?.chain?.id ?? token?.network?.id ?? token?.network?.chainId ?? token?.metadata?.chainId ?? '');
+  const chainIdForDisplay = getTokenChainId(token);
   const isPolygonNativeMatic = chainIdForDisplay === '137' && rawSymbol.toUpperCase() === 'MATIC' && isZeroAddress;
 
   const isNative = isZeroAddress && (rawSymbol.toUpperCase() === 'NATIVE' || isPolygonNativeMatic || !rawSymbol);
@@ -217,7 +218,7 @@ function getTokenChainId(token: any): string {
     const mapping: Record<string, string> = {
       ethereum: '1', eth: '1', mainnet: '1',
       bsc: '56', bnb: '56', bnbchain: '56', bnbsmartchain: '56', bnbmainnet: '56', binance: '56', binancesmartchain: '56', binancesmartchainmainnet: '56',
-      polygon: '137', matic: '137', polygonpos: '137', polygonmainnet: '137', polygonposmainnet: '137',
+      polygon: '137', matic: '137', maticmainnet: '137', polygonpos: '137', polygonmainnet: '137', polygonposmainnet: '137',
       arbitrum: '42161', arbitrumone: '42161',
       optimism: '10', op: '10',
       base: '8453',
@@ -314,6 +315,76 @@ function formatUsd(value: unknown): string {
 }
 
 
+// Display aliases only. Routing still receives the original token and chain ID.
+function finderNetwork(token: any) {
+  const name = getNetworkDisplay(token);
+  const aliases: Record<string, string> = {
+    'bnb chain': 'BNB Smart Chain', 'bnb-mainnet': 'BNB Smart Chain',
+    'matic-mainnet': 'Polygon', 'eth-mainnet': 'Ethereum', 'base-mainnet': 'Base',
+    'arb-mainnet': 'Arbitrum', 'opt-mainnet': 'Optimism', 'avax-mainnet': 'Avalanche',
+  };
+  return aliases[String(name).toLowerCase()] || String(name);
+}
+
+function summaryUsd(value: number) {
+  return value > 0 && value < 0.01 ? '<$0.01' :
+    value.toLocaleString('en-US', {style:'currency', currency:'USD'});
+}
+
+function NetworkMark({name}: {name:string}) {
+  const marks: Record<string, [string, React.ReactNode]> = {
+    'BNB Smart Chain': ['#f6b60b', <path key="bnb" d="M16 4l7 7-3 3-4-4-4 4-3-3zM4 16l3-3 3 3-3 3zm18 0 3-3 3 3-3 3zm-9 0 3-3 3 3-3 3zm-4 5 3-3 4 4 4-4 3 3-7 7z"/>],
+    Polygon: ['#8247ed', <path key="pol" d="M15 14l-5-3-5 3v6l5 3 12-7 M17 20l5 3 5-3v-6l-5-3-12 7" transform="translate(0 -1)" fill="none" stroke="white" strokeWidth="2.3" strokeLinejoin="round"/>],
+    Base: ['#185aff', <path key="base" d="M5 15a11 11 0 1 1 0 2h13v-2z"/>],
+    Ethereum: ['#627eea', <path key="eth" d="M16 3l8 13-8 4-8-4zm0 19 8-4-8 11-8-11z"/>],
+    Avalanche: ['#e84142', <path key="avax" d="M5 24 16 5l3 6-7 13zm11 0 5-9 6 9z"/>],
+    Optimism: ['#ff0420','OP'], Arbitrum: ['#23578c','ARB'],
+  };
+  const [color,mark] = marks[name] ?? ['#584082',name.slice(0,2).toUpperCase()];
+  return <svg aria-hidden="true" viewBox="0 0 32 32" className="size-8 shrink-0" fill="white">
+    <circle cx="16" cy="16" r="16" fill={color}/>
+    {typeof mark === 'string' ? <text x="16" y="20" fontSize="11" textAnchor="middle">{mark}</text> : mark}
+  </svg>;
+}
+
+function ValueWave() {
+  return <svg aria-hidden="true" viewBox="0 0 180 84" preserveAspectRatio="none" className="h-20 min-w-0 flex-1 text-fuchsia-300 [mask-image:linear-gradient(90deg,transparent,#000_55%,transparent)]">
+    {Array.from({length:11}, (_,i) => <path key={i} d={`M0 ${5+i*7} C80 ${10+i*6} 90 ${73-i*6} 180 42`} fill="none" stroke="currentColor" opacity={0.3+i*.06} strokeDasharray="1 4" strokeLinecap="round"/>)}
+  </svg>;
+}
+
+function AnimatedAmount({value}: {value:number}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || value < .01 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const start = performance.now();
+    let frame = 0;
+    function draw(now:number) {
+      const t = Math.max(0,Math.min(1,(now-start)/550));
+      if (el) el.textContent = summaryUsd(value * (1-(1-t)**3));
+      if (t < 1) frame = requestAnimationFrame(draw);
+    }
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <><span className="sr-only">{summaryUsd(value)}</span><span aria-hidden="true" ref={ref}>{summaryUsd(value)}</span></>;
+}
+
+function riskReason(token: any, result: any): string {
+  if (isNativeTokenAddress(getTokenAddress(token))) return '';
+  const yes = (v: unknown) => /^(1|true|yes)$/i.test(String(v).trim());
+  if (yes(result?.isHoneypot)) return 'Possible honeypot';
+  if (yes(result?.isBlacklisted)) return 'Blacklist functionality reported';
+  if (yes(result?.hiddenOwner)) return 'Hidden owner reported';
+  if (Number(result?.buyTax) >= 20 || Number(result?.sellTax) >= 20) return 'High token tax reported';
+  const {name,symbol} = getTokenDisplay(token);
+  if (/(?:https?:\/\/|www\.|t\.me\/|telegram\s*@|\b[\w-]+\.(?:cfd|click|claim|top|xyz|site|vip|website)\b)/i.test(name+' '+symbol)) {
+    return 'Possible spam. Do not follow links in token names.';
+  }
+  return '';
+}
+
 const EMPTY_WIDGET_STATE: WidgetState = { status: 'idle', message: '', busy: false };
 
 export default function AppPortal() {
@@ -368,13 +439,180 @@ export default function AppPortal() {
   const executionBusy = Object.values(widgetStates).some(state => state.busy);
   const currentFeature: WidgetFeature = activeTab === 'swap' || activeTab === 'bridge' || activeTab === 'safety' ? activeTab : 'finder';
   const recoveryState = widgetStates.finder;
-  const assetFilterKey = `${assetFilter}|${assetSearch}|${assetNetwork}`;
+  const filteredAssets = useMemo(() => visibleAssets(foundTokens, {
+    price: assetFilter, search: assetSearch, network: assetNetwork,
+  }, finderNetwork, getTokenDisplay), [foundTokens, assetFilter, assetSearch, assetNetwork]);
+  const [coverage, setCoverage] = useState<{networks:string[],failed:string[],partial:boolean}>({networks:[],failed:[],partial:false});
+  function recordCoverage(result: any) {
+    const names = (list: unknown) => Array.isArray(list) ? list.map(network => finderNetwork({network})) : [];
+    setCoverage({networks:names(result.networks), failed:names(result.failedNetworks), partial:Boolean(result.moreResults)});
+  }
+  const [availability, setAvailability] = useState<Map<any,PreflightState['status']>>(() => new Map());
+  // Availability is user-initiated. Opening a tab never requests a quote.
+  const [lastCheck, setLastCheck] = useState<{token:any; message:string; target:'recover'|'unavailable'}|null>(null);
+  useEffect(()=>{
+    if (!lastCheck) return;
+    const timer = window.setTimeout(()=>setLastCheck(null),8000);
+    return ()=>window.clearTimeout(timer);
+  },[lastCheck]);
+  const requestRef = useRef<AbortController|null>(null);
+  const nextCheck = useRef(0);
+  const [waitSeconds, setWaitSeconds] = useState(0);
+  useEffect(()=>{
+    if (!waitSeconds) return;
+    const timer = window.setTimeout(()=>setWaitSeconds(Math.max(0, Math.ceil((nextCheck.current-Date.now())/1000))),1000);
+    return ()=>window.clearTimeout(timer);
+  },[waitSeconds]);
+  useEffect(()=>()=>{requestRef.current?.abort();requestRef.current=null;},[foundTokens]);
+  async function checkAvailability(token:any) {
+    if (requestRef.current || Date.now()<nextCheck.current || refreshingFinderBalances || executionBusy) return;
+    if (riskReason(token,tokenRiskChecks[tokenRiskKey(token)]?.result)) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const delay = (seconds:number) => {
+      nextCheck.current = Date.now()+seconds*1000;
+      setWaitSeconds(seconds);
+    };
+    delay(3);
+    setLastCheck(null);
+    setAvailability(prev=>new Map(prev).set(token,'checking'));
+    try {
+      const result:PreflightState = await checkInitialQuote({
+        fromToken:getTokenAddress(token), chainId:getTokenChainId(token),
+        fromAmount:recoveryAmounts(token).baseUnits, fromAddress:finderAddress,
+      },AbortSignal.any([AbortSignal.timeout(18000),controller.signal])).catch(()=>({status:'error' as const}));
+      if (controller.signal.aborted) return;
+      const limited = result.category==='rate_limited';
+      if (limited) delay(60);
+      const found = result.status==='unchecked'||result.status==='quote';
+      const target = found ? 'recover' : 'unavailable';
+      const message = found ? 'Initial quote found.' : result.status==='no-route'
+        ? 'No route found for this amount.' : limited ? 'Quote limit reached.' : 'Route could not be verified.';
+      setLastCheck({token,target,message});
+      // Keep the clicked row in place while its button shows the destination.
+      await new Promise(resolve=>setTimeout(resolve,1600));
+      if (!controller.signal.aborted) setAvailability(prev=>new Map(prev).set(token,result.status));
+    } finally {
+      if (requestRef.current===controller) requestRef.current=null;
+    }
+  }
+
+  function unavailableStatus(status?:PreflightState['status']) {
+    return status==='simulation-failed' || status==='no-route' || status==='error' || status==='incomplete';
+  }
+  function quoteFound(token:any) {
+    const status=availability.get(token);
+    return status==='unchecked' || status==='quote';
+  }
+  const finderWidget = useRef<HTMLDivElement|null>(null);
+  // Some failures expose the detailed server message only in LI.FI's rendered
+  // step. Inspect this widget alone, only after a generic execution failure.
+  useEffect(()=>{
+    const shell=finderWidget.current;
+    if (!shell || activeTab!=='finder' || !selectedRecoveryToken ||
+        recoveryState.status!=='failed' || !recoveryState.verifyWidgetError ||
+        recoveryState.partial || !recoveryState.source) return;
+    let finished=false;
+    const inspect=()=>{
+      if (finished) return;
+      const text=shell.innerText || '';
+      if (!/\[ServerError\][\s\S]{0,120}\b422\b/i.test(text) || !simulationText(text)) return;
+      const detail=text.slice(text.search(/\[ServerError\]/i)).slice(0,500);
+      if (failureCategory({message:detail})!=='simulation_failed') return;
+      finished=true;
+      handleWidgetState('finder',{...recoveryState,verifyWidgetError:false,simulationFailed:true,
+        message:'LI.FI could not simulate this route. Review any existing approvals before retrying.'});
+    };
+    const observer=new MutationObserver(inspect);
+    observer.observe(shell,{subtree:true,childList:true,characterData:true});
+    inspect();
+    return ()=>{finished=true; observer.disconnect();};
+    // The listener is scoped to this specific failure and selected wallet asset.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[activeTab,recoveryState,selectedRecoveryToken,finderAddress,foundTokens]);
+
+  function handleWidgetState(feature:WidgetFeature, state:WidgetState) {
+    const source=state.source;
+    let display=state;
+    // Only a failure reported during execution qualifies. The optional
+    // browser preflight can fail for unrelated RPC or wallet reasons.
+    if (feature==='finder' && selectedRecoveryToken && source && !state.partial &&
+        (state.simulationFailed || state.status==='completed') &&
+        (!source.wallet || source.wallet===finderAddress.toLowerCase()) &&
+        /^0x[a-f0-9]{40}$/.test(source.token) && source.chainId) {
+      const address=isNativeTokenAddress(source.token) ? NATIVE_ADDRESS : source.token;
+      const affected=foundTokens.find(token=>tokenRiskKey(token)===source.chainId+':'+address.toLowerCase());
+      if (affected) {
+        setAvailability(previous=>{
+          if (!state.simulationFailed && previous.get(affected)!=='simulation-failed') return previous;
+          const next=new Map(previous);
+          if (state.simulationFailed) next.set(affected,'simulation-failed');
+          else next.delete(affected);
+          return next;
+        });
+        if (state.simulationFailed) display={...state,message:state.message+
+          ' '+getTokenDisplay(affected).symbol+' moved to Unavailable for this scan. Choose another asset to return to the list.'};
+      }
+    }
+    setWidgetStates(current=>({...current,[feature]:display}));
+  }
+  const groups: Record<'recover'|'check'|'unavailable'|'flagged',any[]> = { recover:[],check:[],unavailable:[],flagged:[] };
+  for (const token of filteredAssets) {
+    if (riskReason(token,tokenRiskChecks[tokenRiskKey(token)]?.result)) groups.flagged.push(token);
+    else if (!getTokenChainId(token) || unavailableStatus(availability.get(token))) groups.unavailable.push(token);
+    else if (quoteFound(token) || Number(token.priceUsd)>0 || isNativeTokenAddress(getTokenAddress(token))) groups.recover.push(token);
+    else groups.check.push(token);
+  }
+  // Preserve the value ordering within each tier. A displayed price is not a route.
+  groups.unavailable.sort((a,b)=>Number(availability.get(b)==='simulation-failed')-Number(availability.get(a)==='simulation-failed'));
+  groups.recover.sort((a,b)=>Number(quoteFound(b))-Number(quoteFound(a)));
+  const categories = [
+    ['recover','Recover','text-emerald-300 border-emerald-400/45 hover:bg-emerald-400/15','bg-emerald-400 border-emerald-200'],
+    ['check','Check availability','text-orange-300 border-orange-400/45 hover:bg-orange-400/15','bg-orange-400 border-orange-200'],
+    ['unavailable','Unavailable','text-gray-200 border-gray-400/45 hover:bg-gray-400/15','bg-gray-300 border-gray-100'],
+    ['flagged','Suspicious','text-red-300 border-red-400/45 hover:bg-red-400/15','bg-red-400 border-red-200'],
+  ] as const;
+  const [category,setCategory] = useState<keyof typeof groups|null>(null);
+  const currentCategory = category ?? categories.find(([key])=>groups[key].length)?.[0] ?? 'recover';
+  const visibleFinderAssets = groups[currentCategory];
+  const assetFilterKey = `${currentCategory}|${assetFilter}|${assetSearch}|${assetNetwork}`;
   const [assetLimitState, setAssetLimitState] = useState({ key: '', count: 8 });
   const assetLimit = assetLimitState.key === assetFilterKey ? assetLimitState.count : 8;
-  const visibleFinderAssets = useMemo(() => visibleAssets(foundTokens, {
-    price: assetFilter, search: assetSearch, network: assetNetwork,
-  }, getNetworkDisplay, getTokenDisplay), [foundTokens, assetFilter, assetSearch, assetNetwork]);
-  const finderNetworks = useMemo(() => [...new Set(foundTokens.map(getNetworkDisplay))].sort(), [foundTokens]);
+  const checking = [...availability.values()].some(status=>status==='checking');
+  const pauseChecks = checking || waitSeconds>0 || refreshingFinderBalances || executionBusy;
+  const finderNetworks = useMemo(() => [...new Set(foundTokens.map(finderNetwork))].sort(), [foundTokens]);
+  const otherNetworks = coverage.networks.filter(name => !finderNetworks.includes(name));
+  const [panel, setPanel] = useState<'closed'|'network'|'all'>('closed');
+  const summary = useMemo(() => {
+    const groups = new Map<string, {name:string; total:number; priced:number}>();
+    let dust = 0, other = 0, priced = 0;
+    for (const token of foundTokens) {
+      const name = finderNetwork(token);
+      const group = groups.get(name) ?? {name, total:0, priced:0};
+      groups.set(name, group);
+      const value = Number(token.valueUsd);
+      if (!(Number(token.priceUsd)>0) || !Number.isFinite(value) || token.valueUsd == null) continue;
+      group.total += value;
+      group.priced++;
+      priced++;
+      if (value < 5) dust += value;
+      else other += value;
+    }
+    return {dust, other, priced, networks: [...groups.values()].sort((a,b)=>b.total-a.total)};
+  }, [foundTokens]);
+  const unpricedCount = getUnpricedAssetsCount(foundTokens);
+  const inlineNetwork = panel === 'network' && finderNetworks.includes(assetNetwork);
+  function showAssets(network = 'all') {
+    setLastCheck(null); setCategory(null);
+    setAssetSearch('');
+    setAssetFilter('all');
+    setAssetNetwork(network);
+    setPanel(network === 'all' ? 'all' : 'network');
+    if (network === 'all') requestAnimationFrame(() => {
+      assetListRef.current?.focus({preventScroll:true});
+      assetListRef.current?.scrollIntoView({block:'start', behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto':'smooth'});
+    });
+  }
 
   // Detect wallet in-app browsers so mobile users see launch buttons in Chrome,
   // but see the LI.FI widget after the same site opens inside their wallet.
@@ -396,12 +634,12 @@ export default function AppPortal() {
       const candidates = foundTokens.filter((token: any) => {
         const address = String(getTokenAddress(token) || '');
         const chainId = String(getTokenChainId(token) || '');
-        return /^0x[a-fA-F0-9]{40}$/.test(address) && Boolean(chainId);
+        return !isNativeTokenAddress(address) && /^0x[a-fA-F0-9]{40}$/.test(address) && Boolean(chainId);
       });
       for (const token of candidates) {
         if (cancelled) return;
         const key = tokenRiskKey(token);
-        if (tokenRiskChecks[key]) continue;
+        if (tokenRiskChecks[key] && tokenRiskChecks[key].status !== 'loading') continue;
         const address = String(getTokenAddress(token));
         const chainId = String(getTokenChainId(token));
         setTokenRiskChecks((prev) => ({ ...prev, [key]: { status: 'loading' } }));
@@ -459,6 +697,7 @@ export default function AppPortal() {
 
   const selectTool = (tab: string) => {
     if (executionBusy) return;
+    if (tab !== 'finder') setLastCheck(null);
     setActiveTab(tab);
     const url = new URL(window.location.href);
     url.searchParams.set('tool', tab === 'alchemy' ? 'wallet' : tab);
@@ -642,8 +881,8 @@ export default function AppPortal() {
         failed_network_count: result.failedNetworks?.length || 0,
       });
       if (assets.length) trackDustEvent('wallet_assets_found', { feature: 'finder', ...buckets });
-      setFoundTokens(assets); setFoundBalance(formatUsd(getPricedAssetsValue(assets)));
-      setFinderAddress(address); setAssetFilter('all'); setAssetSearch(''); setAssetNetwork('all'); setScanWarning(scanWarningText(result));
+      recordCoverage(result); setAvailability(new Map()); setFoundTokens(assets); setFoundBalance(formatUsd(getPricedAssetsValue(assets)));
+      setLastCheck(null); setCategory(null); setPanel('closed'); setFinderAddress(address); setAssetFilter('all'); setAssetSearch(''); setAssetNetwork('all'); setScanWarning(scanWarningText(result));
       setSelectedRecoveryToken(null); setWidgetEdited(false); setScanStep('result');
     } finally { scanInFlight.current = false; }
   };
@@ -676,11 +915,14 @@ export default function AppPortal() {
     if (!canLeaveRecovery()) return;
     setScanStep('initial'); setUserAddressInput(''); setFinderAddress(''); setFoundBalance('0.00'); setFoundTokens([]);
     setSelectedRecoveryToken(null); setRoutePreflight({ status: 'idle' }); setWidgetEdited(false);
-    setScanError(''); setScanWarning(''); setShareMessage('');
+    setLastCheck(null); setScanError(''); setScanWarning(''); setShareMessage('');
     setWidgetStates(current => ({ ...current, finder: EMPTY_WIDGET_STATE }));
   };
   const chooseAnotherAsset = async () => {
     if (!canLeaveRecovery()) return;
+    setLastCheck(null);
+    setCategory('recover');
+    setPanel('all'); setAssetNetwork('all'); setAssetSearch(''); setAssetFilter('all');
     setSelectedRecoveryToken(null); setWidgetEdited(false); setRoutePreflight({ status: 'idle' });
     setWidgetStates(current => ({ ...current, finder: EMPTY_WIDGET_STATE }));
     setRefreshingFinderBalances(true);
@@ -696,6 +938,22 @@ export default function AppPortal() {
           setScanWarning('Wallet balances could not be fully refreshed. Showing the previous scan results; try a new scan shortly.');
         } else {
           const freshAssets = Array.isArray(result?.tokens) ? result.tokens.filter(hasPositiveWalletBalance) : [];
+          recordCoverage(result);
+          // Keep advisory checks only for unchanged balances within this wallet scan.
+          setAvailability(previous => {
+            const saved = new Map<string,PreflightState['status']>();
+            const balanceKey = (token:any) => tokenRiskKey(token)+':'+recoveryAmounts(token).baseUnits;
+            for (const [token,status] of previous) {
+              if (['quote','unchecked'].includes(status) || unavailableStatus(status)) saved.set(balanceKey(token),status);
+            }
+            const next = new Map<any,PreflightState['status']>();
+            for (const token of freshAssets) {
+              const status = saved.get(balanceKey(token));
+              if (status!=='simulation-failed' && (Number(token.priceUsd)>0 || isNativeTokenAddress(getTokenAddress(token)))) continue;
+              if (status) next.set(token,status);
+            }
+            return next;
+          });
           setFoundTokens(freshAssets);
           setFoundBalance(formatUsd(getPricedAssetsValue(freshAssets)));
           setScanWarning('');
@@ -710,6 +968,7 @@ export default function AppPortal() {
   };
   const selectRecoveryToken = (token: any) => {
     if (!canLeaveRecovery()) return;
+    setLastCheck(null);
     trackDustEvent('recovery_asset_selected', { feature: 'finder', language: getBrowserLanguage(), chain_id: getTokenChainId(token), ...analyticsBuckets });
     setWidgetEdited(false); setRoutePreflight({ status: 'idle' }); setShareMessage('');
     setWidgetStates(current => ({ ...current, finder: EMPTY_WIDGET_STATE }));
@@ -821,12 +1080,196 @@ export default function AppPortal() {
     { id: 'safety', label: 'Scam Scan', description: 'Check token risks' }
   ];
 
+  const notice = lastCheck && filteredAssets.includes(lastCheck.token) &&
+    !riskReason(lastCheck.token,tokenRiskChecks[tokenRiskKey(lastCheck.token)]?.result) ? lastCheck : null;
+  const noticePending = notice && availability.get(notice.token)==='checking';
+  const destination = notice?.target==='recover' ? 'Recover' : 'Unavailable';
+  const renderAssets = () => (
+    <div ref={assetListRef} tabIndex={-1} className="mt-3 scroll-mt-24 rounded-[24px] border border-white/[0.08] bg-gradient-to-b from-white/[0.035] to-white/[0.018] p-2 shadow-[0_22px_60px_rgba(0,0,0,0.26)] sm:p-6">
+      {notice && <div className={`fixed inset-x-3 bottom-5 z-[100] mx-auto flex max-w-md items-center gap-3 rounded-2xl border bg-[#151421] p-4 text-sm shadow-2xl ${notice.target==='recover'?'border-emerald-400 text-emerald-300':'border-gray-400 text-gray-100'}`}>
+        <div role="status" aria-atomic="true" className="min-w-0 flex-1">
+          <p className="truncate font-semibold text-white"><bdi>{getTokenDisplay(notice.token).symbol}</bdi> · {finderNetwork(notice.token)}</p>
+          <p className="text-xs text-gray-300">{notice.message}</p>
+          <p className="mt-1 font-bold">→ {destination}</p>
+        </div>
+        <button type="button" aria-label="Dismiss notification" className="min-h-11 px-2 text-xl text-gray-300" onClick={()=>setLastCheck(null)}>×</button>
+      </div>}
+      {!inlineNetwork && <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xl font-bold text-white">Choose one asset</h3>
+        <span className="shrink-0 self-start rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-gray-300 sm:self-auto">{filteredAssets.length} matching assets</span>
+      </div>
+      <section aria-label="Search and filters" className="mb-4 rounded-2xl border border-white/10 bg-black/15 p-3 sm:p-4">
+        <p className="mb-3 text-sm font-semibold text-gray-200">Find an asset</p>
+        <div>
+      <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px]">
+        <input aria-label="Search assets" value={assetSearch} onChange={e => {setLastCheck(null);setCategory(null);setAssetSearch(e.target.value);}} placeholder="Search token name or symbol" className="min-h-11 min-w-0 rounded-xl border border-white/15 bg-black/30 px-3 text-base text-white placeholder:text-gray-400" />
+        <select aria-label="Filter by network" value={assetNetwork} onChange={e => { setLastCheck(null);setCategory(null);setPanel('all'); setAssetNetwork(e.target.value); }} className="min-h-11 min-w-0 rounded-xl border border-white/15 bg-[#11131b] px-3 text-sm text-gray-200">
+          <option value="all">All networks</option>
+          {finderNetworks.map(network => <option key={network} value={network}>{network}</option>)}
+        </select>
+      </div>
+      <div aria-label="Filter assets" className="flex flex-wrap gap-2">
+        {(['all', 'priced', 'unpriced'] as const).map(filter => <button key={filter} aria-pressed={assetFilter === filter} onClick={() => {setLastCheck(null);setCategory(null);setAssetFilter(filter);}} className={`min-h-11 rounded-xl border px-3 text-sm ${assetFilter === filter ? 'border-purple-400/40 bg-purple-500/15 text-white' : 'border-white/10 text-gray-300'}`}>{filter === 'all' ? 'All assets' : filter === 'priced' ? 'With price' : 'Without price'}</button>)}
+      </div>
+      {foundTokens.length > 0 && filteredAssets.length === 0 && <div className="mb-3 rounded-xl border border-white/10 p-4 text-sm text-gray-300"><p>No assets match these filters.</p><button onClick={() => showAssets()} className="mt-2 min-h-11 rounded-lg border border-white/20 px-4">Clear filters</button></div>}
+        </div>
+      </section>
+      </>}
+      {filteredAssets.length>0 && <>
+        <div className="@container mb-4">
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 text-purple-300" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none"><path d="M3 5h18M6 12h12M10 19h4"/></svg>
+            Select a status to filter assets
+          </p>
+          <div className="grid grid-cols-2 gap-2 @[760px]:grid-cols-4" role="group" aria-label="Recovery status">
+            {categories.map(([key,title,idle,active])=>{
+              const selected = currentCategory===key;
+              return (
+                <button key={key} type="button" aria-pressed={selected} onClick={()=>{setLastCheck(null);setCategory(key);}}
+                  className={`group flex min-h-16 min-w-0 cursor-pointer flex-col justify-center gap-1 rounded-xl border p-2.5 text-left shadow-md transition hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 @[400px]:p-3 ${selected ? active+' text-gray-950' : idle+' bg-[#1a1925]'}`}>
+                  <span className="flex w-full items-center justify-between gap-1">
+                    <span className="text-xl font-bold leading-6 tabular-nums">{groups[key].length}</span>
+                    <span className={`grid size-6 shrink-0 place-items-center rounded-full ${selected?'bg-black/15':'bg-white/10 group-hover:bg-white/20'}`}>
+                      <svg aria-hidden="true" className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={selected?'M4 10l4 4 8-9':'M4 10h12m-5-5 5 5-5 5'}/>
+                      </svg>
+                    </span>
+                  </span>
+                  <span className="text-xs font-semibold leading-5 @[400px]:text-sm">{title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="mb-4 space-y-2 text-sm leading-6 text-gray-300">
+          {currentCategory==='recover' && <p>Initial quotes appear first, followed by assets with a price or native balance. Review the live route and fees in LI.FI before confirming.</p>}
+          {currentCategory==='check' && <p>No USD price was reported. Choose a token to check for a route. Only that token is checked. No transaction is sent.</p>}
+          {currentCategory==='unavailable' && <p>See each asset for details. A failed simulation applies to the attempted route. A new scan resets this list.</p>}
+          {currentCategory==='flagged' && <p>Possible spam or contract warnings. Recovery is disabled here. Priced balances still count toward the estimate.</p>}
+          {waitSeconds>0 && !checking && (currentCategory==='check'||currentCategory==='unavailable') &&
+            <p className="text-xs text-orange-200">Next check in {waitSeconds}s</p>}
+          {visibleFinderAssets.length===0 && <p>No assets in this category. Select another status above.</p>}
+        </div>
+      </>}
+      <div className="space-y-2">
+        {foundTokens.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center">
+            <p className="text-sm font-semibold text-gray-400">No assets with a positive balance found</p>
+            <p className="mt-2 text-sm leading-6 text-gray-400">The wallet scan did not return any positive token balances.</p>
+          </div>
+        ) : (
+          visibleFinderAssets.slice(0, assetLimit).map((token, i) => {
+            const displayToken = getTokenDisplay(token);
+            const networkName = finderNetwork(token);
+            if (currentCategory==='flagged') return (
+              <div key={tokenRiskKey(token)} className="rounded-2xl border border-red-400/25 bg-red-500/5 p-4 text-sm text-red-100">
+                <div className="flex flex-wrap justify-between gap-2"><strong className="break-all"><bdi>{displayToken.symbol}</bdi> · {networkName}</strong><span className="text-red-300">Risk detected</span></div>
+                <p className="break-all text-xs">{displayAssetAmount(getTokenBalanceNumber(token))} · {Number(token.priceUsd)>0?summaryUsd(Number(token.valueUsd)):'No price'}</p>
+                <p className="mt-1 text-xs">{riskReason(token,tokenRiskChecks[tokenRiskKey(token)]?.result)}</p>
+              </div>
+            );
+            const isSelected = selectedRecoveryToken === token;
+            const tokenAmount = getTokenBalanceNumber(token);
+            const canRoute = Boolean(getTokenChainId(token)) && tokenAmount > 0;
+            const state = availability.get(token);
+            const needsCheck = !isNativeTokenAddress(getTokenAddress(token)) && !(Number(token.priceUsd)>0);
+            const ready = !unavailableStatus(state) && (!needsCheck || state === 'unchecked' || state === 'quote');
+            const moving = noticePending && notice?.token===token;
+            const label = moving ? '→ '+destination : !canRoute ? 'Unavailable' : ready ? 'Recover' :
+              state==='checking' ? 'Checking…' : unavailableStatus(state) ? 'Unavailable' : 'Check availability';
+
+            return (
+              <div
+                key={`${token.network}-${token.tokenAddress || token.contractAddress || 'native'}-${i}`}
+                className={`rounded-2xl border p-4 transition-all duration-300 ${isSelected ? 'border-purple-400/35 bg-purple-500/[0.10] shadow-[0_10px_30px_rgba(124,58,237,0.12)]' : 'border-white/[0.06] bg-white/[0.025] hover:border-white/10 hover:bg-white/[0.045]'}`}
+              >
+                <div className="@container">
+                  <div className="grid grid-cols-2 items-center gap-3 @[600px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                    <div className="col-span-2 min-w-0 @[600px]:col-span-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <bdi className="max-w-full truncate text-lg font-bold text-white" title={displayToken.symbol}>{displayToken.symbol}</bdi>
+                        {![displayToken.symbol,networkName,'unknown','unknown token','native token'].some(text=>text.trim().toLowerCase()===displayToken.name.trim().toLowerCase()) &&
+                          <bdi className="max-w-full truncate text-sm text-gray-400" title={displayToken.name}>{displayToken.name}</bdi>}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-gray-300 [&_svg]:size-4">
+                        <NetworkMark name={networkName}/>{networkName}
+                      </div>
+                    </div>
+                    <div className="min-w-0 @[600px]:text-right">
+                      <p className="text-xs text-gray-400">Balance</p>
+                      <p className="mt-1 break-all font-medium text-white tabular-nums">{displayAssetAmount(tokenAmount)}</p>
+                    </div>
+                    <div className="min-w-0 text-right @[600px]:pr-3">
+                      <p className="text-xs text-gray-400">Est. value</p>
+                      {Number(token?.priceUsd || 0)>0 ?
+                        <p className="mt-1 break-all font-semibold text-white tabular-nums">${formatUsd(token.valueUsd)}</p> :
+                        <p className="mt-1 text-sm text-gray-400">No price</p>}
+                    </div>
+                    <div className="col-span-2 @[600px]:col-span-1">
+                    <button
+                      aria-label={`${label} ${displayToken.symbol} on ${networkName}`}
+                      onClick={() => ready ? selectRecoveryToken(token) : void checkAvailability(token)}
+                      disabled={!canRoute || executionBusy || (!ready && pauseChecks) || state==='checking' || unavailableStatus(state)}
+                      className={`min-h-12 w-full rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300 @[600px]:min-w-28 ${moving ? (notice?.target==='recover'?'bg-emerald-400 text-gray-950 disabled:opacity-100!':'bg-gray-300 text-gray-950 disabled:opacity-100!') : !canRoute || unavailableStatus(state) || state==='checking' ? 'bg-gray-700 text-white' : ready ? 'bg-emerald-400 text-gray-950 hover:bg-emerald-300' : 'bg-orange-400 text-gray-950 hover:bg-orange-300'} disabled:cursor-not-allowed disabled:opacity-40`}
+                    >
+                      {isSelected ? 'Selected' : label}
+                    </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    {(() => {
+                      if (!getTokenChainId(token)) return <p className="mt-2 text-xs text-amber-200">Network not recognized. Recovery unavailable.</p>;
+                      if (isNativeTokenAddress(getTokenAddress(token))) return <p className="mt-2 text-xs text-gray-400">Native network currency</p>;
+                      if (!/^0x[a-fA-F0-9]{40}$/.test(getTokenAddress(token))) return <p className="mt-2 text-xs text-amber-200">Contract check unavailable.</p>;
+                      const check = tokenRiskChecks[tokenRiskKey(token)];
+                      const result = check?.result || {};
+                      const warnings: string[] = [];
+                      const yes = (v: any) => ['1', 'true', 'yes'].includes(String(v ?? '').trim().toLowerCase());
+                      const hasValue = (v: any) => v !== null && v !== undefined && v !== '';
+                      // Only show an amber warning for stronger, actionable indicators.
+                      // Minting and pausable transfers alone are common contract features, not proof of risk.
+                      if (yes(result.isHoneypot)) warnings.push('Possible honeypot indicator reported');
+                      if (yes(result.isBlacklisted)) warnings.push('Blacklist functionality reported');
+                      if (yes(result.hiddenOwner)) warnings.push('Hidden owner indicator reported');
+                      const buyTax = Number(result.buyTax);
+                      const sellTax = Number(result.sellTax);
+                      if (hasValue(result.buyTax) && Number.isFinite(buyTax) && buyTax >= 20) warnings.push(`Reported buy tax: ${buyTax.toFixed(1)}%`);
+                      if (hasValue(result.sellTax) && Number.isFinite(sellTax) && sellTax >= 20) warnings.push(`Reported sell tax: ${sellTax.toFixed(1)}%`);
+                      if (!check || check.status === 'loading') return <p className="mt-2 text-[11px] text-gray-500">{check?.status === 'loading' ? 'Checking security indicators…' : 'Security check pending…'}</p>;
+                      if (check.status === 'error') return <p className="mt-2 text-[11px] text-gray-500">Security check unavailable.</p>;
+                      if (check.status === 'empty') return <p className="mt-2 text-[11px] text-gray-500">No security data available for this contract.</p>;
+                      if (warnings.length > 0) return <div className="mt-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2"><p className="text-[11px] font-semibold text-amber-200">Review contract indicators</p><ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-amber-100">{warnings.map((signal) => <li key={signal}>{signal}</li>)}</ul><p className="mt-1 text-[10px] leading-4 text-gray-500">Third-party indicators are not a definitive classification.</p></div>;
+                      return null;
+                    })()}
+                    {unavailableStatus(state) && <p role="status" className="max-w-56 text-xs text-amber-200">
+                      {state==='simulation-failed' ? 'LI.FI simulation failed. Review any approvals before starting a new scan.' :
+                        state==='no-route' ? 'No route found to the network currency for this amount.' :
+                        state==='incomplete' ? 'Incomplete quote. Route not verified.' : 'Route check failed. Availability unknown.'}{' '}
+                      {state!=='simulation-failed' && <button disabled={pauseChecks} onClick={()=>void checkAvailability(token)} className="underline disabled:opacity-50">Recheck</button>}
+                    </p>}
+                    {needsCheck && ready && <p className="mt-2 text-xs text-emerald-200">Initial quote found · Recheck in LI.FI</p>}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+        {visibleFinderAssets.length > assetLimit && (
+          <button type="button" onClick={() => setAssetLimitState({ key: assetFilterKey, count: assetLimit + 12 })} className="min-h-12 w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold text-gray-100">Show {Math.min(12,visibleFinderAssets.length - assetLimit)} more · {assetLimit} of {visibleFinderAssets.length} shown</button>
+        )}
+      </div>
+    </div>
+
+  );
+  const compactResults = activeTab === 'finder' && scanStep === 'result' && !selectedRecoveryToken;
   const toolSwitcher = (
-    <nav id="tools" aria-label="Wallet tools" className="relative z-20 mb-5 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b0e16]/95 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.25)] sm:rounded-[24px] sm:p-2">
+    <nav style={compactResults ? {maxWidth:900,marginInline:'auto'}:undefined} id="tools" aria-label="Wallet tools" className="relative z-20 mb-5 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b0e16]/95 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.25)] sm:rounded-[24px] sm:p-2">
       <div className="grid grid-cols-5 gap-1 sm:gap-2">
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            style={compactResults ? {minHeight:60,paddingBlock:4,background:activeTab===tab.id?'linear-gradient(120deg,#7434ac,#412479)':undefined}:undefined}
             type="button"
             onClick={() => selectTool(tab.id)}
             disabled={executionBusy && activeTab !== tab.id}
@@ -844,7 +1287,7 @@ export default function AppPortal() {
               }`}><ToolIcon name={tab.id} /></span>
               <span className="min-w-0 text-center lg:text-left">
                 <span className={`flex min-h-[26px] items-center justify-center whitespace-normal text-[12px] font-semibold leading-[17px] sm:min-h-9 sm:text-sm sm:leading-[18px] lg:min-h-0 lg:justify-start lg:text-[15px] lg:leading-5 ${activeTab === tab.id ? 'text-white' : 'text-gray-200 group-hover:text-white'}`}>{tab.label}</span>
-                <span className="mt-1 hidden text-[13px] leading-[18px] text-gray-300 xl:block">{tab.description}</span>
+                {!compactResults && <span className="mt-1 hidden text-[13px] leading-[18px] text-gray-300 xl:block">{tab.description}</span>}
               </span>
             </span>
           </button>
@@ -859,7 +1302,7 @@ export default function AppPortal() {
       <WidgetMonitor
         feature={currentFeature}
         buckets={analyticsBuckets}
-        onState={(feature, state) => setWidgetStates(current => ({ ...current, [feature]: state }))}
+        onState={handleWidgetState}
         onFormChanged={() => { if (activeTab === 'finder') setWidgetEdited(true); }}
       />
       {/* Premium background */}
@@ -894,135 +1337,78 @@ export default function AppPortal() {
                   </>
                 ) : (
                   <>
-                  <ol aria-label="Recovery steps" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-white/[0.08] bg-[#0d0e14]/80 p-2">
+                  {selectedRecoveryToken && <ol aria-label="Recovery steps" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-white/[0.08] bg-[#0d0e14]/80 p-2">
                     <li className="rounded-xl bg-white/[0.035] px-3 py-3 text-sm text-emerald-300">1. Scanned</li>
                     <li className={`rounded-xl px-3 py-3 text-sm ${selectedRecoveryToken ? 'text-emerald-300' : 'bg-purple-500/10 text-purple-200'}`}>2. Choose asset</li>
                     <li className={`rounded-xl px-3 py-3 text-sm ${selectedRecoveryToken ? 'bg-purple-500/10 text-purple-200' : 'text-gray-500'}`}>3. Review</li>
-                  </ol>
+                  </ol>}
 
                   <div className="space-y-5">
                     {!selectedRecoveryToken && (<>
-                    <section aria-label="Scan summary" className="rounded-2xl border border-emerald-400/15 bg-emerald-500/[0.04] p-4 sm:p-5">
-                      {refreshingFinderBalances && <p role="status" aria-live="polite" className="mb-3 rounded-xl border border-purple-400/25 bg-purple-500/10 p-3 text-sm text-purple-100">Refreshing wallet balances…</p>}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-emerald-300">Scan complete</p>
-                          <p className="mt-2 text-2xl font-bold text-white sm:text-3xl">{foundTokens.length} asset{foundTokens.length === 1 ? '' : 's'} found</p>
-                          <p className="mt-3 text-sm leading-6 text-gray-300">Estimated asset value: <span className="font-semibold text-white">{foundTokens.length === 0 ? 'No assets found' : parseFloat(foundBalance) > 0 ? `$${foundBalance}` : 'Price unavailable'}</span></p>
-                          <p className="mt-1 text-xs leading-5 text-gray-400">Based on available prices. The recoverable amount depends on the route and costs.</p>
-                        </div>
-                        <button onClick={handleResetScan} disabled={executionBusy} className="min-h-11 shrink-0 rounded-xl border border-white/15 px-3 text-sm text-gray-200 disabled:opacity-40">New scan</button>
+                    <section aria-label="Scan summary" className="mx-auto max-w-[740px] rounded-[26px] border border-purple-200/25 bg-gradient-to-b from-[#1b192c] via-[#100f1b] to-[#0c0b13] px-4 py-4 text-white shadow-[0_0_120px_20px_#6500ba22] sm:px-8 sm:py-6">
+                      <div className="flex items-center justify-between gap-1 text-sm sm:text-lg">
+                        <h2 className="flex items-center gap-2 font-bold text-emerald-300">
+                          <svg className="size-5 sm:size-6" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="m6 12 4 4 8-8" stroke="#12121b" strokeWidth="2.5" fill="none"/></svg>
+                          Scan results
+                        </h2>
+                        <button onClick={handleResetScan} disabled={executionBusy} className="flex min-h-11 items-center gap-2 hover:text-purple-300 disabled:opacity-40">
+                          <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 11a9 9 0 0 1 17-3l1 1m0-6v6h-6m6 4a9 9 0 0 1-17 3l-1-1m0 6v-6h6"/></svg>New scan
+                        </button>
                       </div>
-                      {getUnpricedAssetsCount(foundTokens) > 0 && <p className="mt-2 text-xs text-gray-400">{getUnpricedAssetsCount(foundTokens)} asset(s) have no reliable USD price and remain visible below.</p>}
-                      {scanWarning && <p role="status" className="mt-3 text-sm text-amber-200">{scanWarning}</p>}
-                    </section>
-
-                    <div ref={assetListRef} className="scroll-mt-24 rounded-[24px] border border-white/[0.08] bg-gradient-to-b from-white/[0.035] to-white/[0.018] p-4 shadow-[0_22px_60px_rgba(0,0,0,0.26)] sm:p-6">
-                      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                        <div>
-                          <p className="text-xs font-bold uppercase tracking-widest text-purple-300">Step 2 · Your wallet assets</p>
-                          <h3 className="mt-2 text-2xl font-bold text-white">Choose an asset to get started</h3>
-                          <p className="mt-2 max-w-xl text-sm leading-6 text-gray-300">View recovery options for one asset, then review the amount and costs before confirming.</p>
-                        </div>
-                        <span className="shrink-0 self-start rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-gray-300 sm:self-auto">{Math.min(assetLimit, visibleFinderAssets.length)} of {visibleFinderAssets.length} shown</span>
-                      </div>
-                      <section aria-label="Search and filters" className="mb-4 rounded-2xl border border-white/10 bg-black/15 p-3 sm:p-4">
-                        <p className="mb-3 text-sm font-semibold text-gray-200">Find an asset</p>
-                        <div>
-                      <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px]">
-                        <input aria-label="Search assets" value={assetSearch} onChange={e => setAssetSearch(e.target.value)} placeholder="Search token name or symbol" className="min-h-11 min-w-0 rounded-xl border border-white/15 bg-black/30 px-3 text-base text-white placeholder:text-gray-400" />
-                        <select aria-label="Filter by network" value={assetNetwork} onChange={e => setAssetNetwork(e.target.value)} className="min-h-11 min-w-0 rounded-xl border border-white/15 bg-[#11131b] px-3 text-sm text-gray-200">
-                          <option value="all">All networks</option>
-                          {finderNetworks.map(network => <option key={network} value={network}>{network}</option>)}
-                        </select>
-                      </div>
-                      <div aria-label="Filter assets" className="flex flex-wrap gap-2">
-                        {(['all', 'priced', 'unpriced'] as const).map(filter => <button key={filter} aria-pressed={assetFilter === filter} onClick={() => setAssetFilter(filter)} className={`min-h-11 rounded-xl border px-3 text-sm ${assetFilter === filter ? 'border-purple-400/40 bg-purple-500/15 text-white' : 'border-white/10 text-gray-300'}`}>{filter === 'all' ? 'All assets' : filter === 'priced' ? 'With price' : 'Without price'}</button>)}
-                      </div>
-                      {foundTokens.length > 0 && visibleFinderAssets.length === 0 && <div className="mb-3 rounded-xl border border-white/10 p-4 text-sm text-gray-300"><p>No assets match these filters.</p><button onClick={() => { setAssetFilter('all'); setAssetSearch(''); setAssetNetwork('all'); }} className="mt-2 min-h-11 rounded-lg border border-white/20 px-4">Clear filters</button></div>}
-                        </div>
-                      </section>
-                      <div className="space-y-2 lg:max-h-[560px] lg:overflow-y-auto lg:pr-1 custom-scrollbar">
-                        {foundTokens.length === 0 ? (
-                          <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center">
-                            <p className="text-sm font-semibold text-gray-400">No assets with a positive balance found</p>
-                            <p className="mt-2 text-sm leading-6 text-gray-400">The wallet scan did not return any positive token balances.</p>
+                      {refreshingFinderBalances && <p role="status" className="text-center text-purple-200">Refreshing wallet balances…</p>}
+                      <div className="text-center">
+                        <p className="mt-2 text-base sm:text-xl">Estimated asset value</p>
+                        <div className="-mx-4 flex items-center justify-center sm:-mx-8">
+                          <ValueWave/>
+                          <div className="max-w-[94%] break-all bg-gradient-to-b from-fuchsia-200 to-purple-500 bg-clip-text px-1 py-2 text-[clamp(2.5rem,12vw,6rem)] font-extrabold leading-tight tracking-tight text-transparent tabular-nums" style={foundBalance.split('.')[0].length>4 ? {fontSize:'clamp(1.5rem,6vw,3rem)'}:undefined}>
+                            {summary.priced ? <AnimatedAmount value={summary.dust+summary.other}/> : <span className="block text-2xl tracking-normal">{foundTokens.length ? 'Price unavailable':'No assets found'}</span>}
                           </div>
-                        ) : (
-                          visibleFinderAssets.slice(0, assetLimit).map((token, i) => {
-                            const displayToken = getTokenDisplay(token);
-                            const networkName = getNetworkDisplay(token);
-                            const isSelected = selectedRecoveryToken === token;
-                            const tokenAmount = getTokenBalanceNumber(token);
-                            const canRoute = Boolean(getTokenChainId(token)) && tokenAmount > 0;
-
-                            return (
-                              <div
-                                key={`${token.network}-${token.tokenAddress || token.contractAddress || 'native'}-${i}`}
-                                className={`rounded-2xl border p-4 transition-all duration-300 ${isSelected ? 'border-purple-400/35 bg-purple-500/[0.10] shadow-[0_10px_30px_rgba(124,58,237,0.12)]' : 'border-white/[0.06] bg-white/[0.025] hover:border-white/10 hover:bg-white/[0.045]'}`}
-                              >
-                                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-3">
-                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-400/15 bg-purple-500/10 text-xs font-black text-purple-200">
-                                        {displayToken.symbol.slice(0, 4)}
-                                      </div>
-                                      <div className="min-w-0">
-                                        <p className="truncate font-bold text-white">{displayToken.symbol}</p>
-                                        <p className="mt-0.5 truncate text-sm text-gray-400">{displayToken.name}</p>
-                                      </div>
-                                    </div>
-                                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                                      <span className="rounded-lg border border-white/[0.07] bg-black/20 px-2 py-1 text-xs font-semibold text-gray-300">{networkName}</span>
-                                      {tokenAmount > 0 && <span className="min-w-0 break-all font-mono text-sm text-gray-300">{displayAssetAmount(tokenAmount)} {displayToken.symbol}</span>}
-                                    </div>
-                                    {(() => {
-                                      const check = tokenRiskChecks[tokenRiskKey(token)];
-                                      const result = check?.result || {};
-                                      const warnings: string[] = [];
-                                      const yes = (v: any) => ['1', 'true', 'yes'].includes(String(v ?? '').trim().toLowerCase());
-                                      const hasValue = (v: any) => v !== null && v !== undefined && v !== '';
-                                      // Only show an amber warning for stronger, actionable indicators.
-                                      // Minting and pausable transfers alone are common contract features, not proof of risk.
-                                      if (yes(result.isHoneypot)) warnings.push('Possible honeypot indicator reported');
-                                      if (yes(result.isBlacklisted)) warnings.push('Blacklist functionality reported');
-                                      if (yes(result.hiddenOwner)) warnings.push('Hidden owner indicator reported');
-                                      const buyTax = Number(result.buyTax);
-                                      const sellTax = Number(result.sellTax);
-                                      if (hasValue(result.buyTax) && Number.isFinite(buyTax) && buyTax >= 20) warnings.push(`Reported buy tax: ${buyTax.toFixed(1)}%`);
-                                      if (hasValue(result.sellTax) && Number.isFinite(sellTax) && sellTax >= 20) warnings.push(`Reported sell tax: ${sellTax.toFixed(1)}%`);
-                                      if (!check || check.status === 'loading') return <p className="mt-2 text-[11px] text-gray-500">{check?.status === 'loading' ? 'Checking security indicators…' : 'Security check pending…'}</p>;
-                                      if (check.status === 'error') return <p className="mt-2 text-[11px] text-gray-500">Security check unavailable.</p>;
-                                      if (check.status === 'empty') return <p className="mt-2 text-[11px] text-gray-500">No security data available for this contract.</p>;
-                                      if (warnings.length > 0) return <div className="mt-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2"><p className="text-[11px] font-semibold text-amber-200">Review contract indicators</p><ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-amber-100">{warnings.map((signal) => <li key={signal}>{signal}</li>)}</ul><p className="mt-1 text-[10px] leading-4 text-gray-500">Third-party indicators are not a definitive classification.</p></div>;
-                                      return null;
-                                    })()}
-                                  </div>
-                                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between md:flex-col md:items-end">
-                                    {Number(token?.priceUsd || 0) > 0 ? (
-                                      <p className="break-all font-mono text-base font-semibold text-white">${formatUsd(token.valueUsd)} <span className="font-sans text-xs font-normal text-gray-400">estimated</span></p>
-                                    ) : (
-                                      <p className="text-sm text-gray-400">Price unavailable</p>
-                                    )}
-                                    <button
-                                      onClick={() => selectRecoveryToken(token)}
-                                      disabled={!canRoute || executionBusy}
-                                      className={`min-h-12 w-full rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300 sm:w-auto ${isSelected ? 'border border-purple-300/30 bg-purple-500/25 text-white' : 'border border-purple-400/40 bg-purple-600 text-white hover:bg-purple-500'} disabled:cursor-not-allowed disabled:opacity-40`}
-                                    >
-                                      {isSelected ? 'Selected' : 'View recovery options'}
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })
-                        )}
-                        {visibleFinderAssets.length > assetLimit && (
-                          <button type="button" onClick={() => setAssetLimitState({ key: assetFilterKey, count: assetLimit + 12 })} className="min-h-12 w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold text-gray-100">Show more assets ({visibleFinderAssets.length - assetLimit} more)</button>
-                        )}
+                          <div className="min-w-0 flex-1 -scale-x-100 flex"><ValueWave/></div>
+                        </div>
+                        <p className="text-sm sm:text-lg"><strong>{foundTokens.length}</strong> asset{foundTokens.length!==1?'s':''} found across <strong>{summary.networks.length}</strong> network{summary.networks.length!==1?'s':''}</p>
+                        {summary.priced>0 && <div className="mx-auto mt-4 grid max-w-xl grid-cols-2 gap-3">
+                          {([['Dust under $5',summary.dust],['Other assets',summary.other]] as const).map(([label,value])=>
+                            <div key={label} className="rounded-2xl border border-purple-300/30 bg-white/[0.025] px-1 py-3 text-xs text-purple-100 sm:text-base">{label}
+                              <strong className="block break-all text-xl text-white sm:text-2xl">{summaryUsd(value)}</strong>
+                            </div>)}
+                        </div>}
                       </div>
-                    </div>
-
+                      {foundTokens.length>0 && <h3 className="mb-3 mt-6 text-lg font-bold">By network</h3>}
+                      <div className="space-y-2">
+                        {summary.networks.map(({name,total,priced})=>{
+                          const open = inlineNetwork && name===assetNetwork;
+                          return <div key={name}>
+                            <button type="button" aria-expanded={open} onClick={()=>open ? (setLastCheck(null),setPanel('closed')) : showAssets(name)}
+                              className="flex min-h-14 w-full items-center gap-2 rounded-2xl border border-purple-200/20 bg-white/[0.02] px-3 py-2 text-left text-sm font-semibold hover:border-purple-400 sm:gap-4 sm:px-5 sm:text-lg">
+                              <NetworkMark name={name}/><span className="min-w-0 flex-1 break-words">{name}</span>
+                              <span className="max-w-[45%] break-all text-right">{priced ? summaryUsd(total):'No price'}</span>
+                              <svg aria-hidden="true" className={open?'size-4 shrink-0 rotate-180':'size-4 shrink-0'} viewBox="0 0 16 16"><path d="m2 5 6 6 6-6" stroke="currentColor" strokeWidth="2" fill="none"/></svg>
+                            </button>
+                            {open && renderAssets()}
+                          </div>;
+                        })}
+                      </div>
+                      {otherNetworks.length>0 && <details className="mt-2 rounded-2xl border border-white/15 px-4 py-3">
+                        <summary className="cursor-pointer font-semibold text-purple-200">Other networks ({otherNetworks.length})</summary>
+                        {otherNetworks.map(name=><div key={name} className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-sm">
+                          <NetworkMark name={name}/>{name}
+                          <span className="ml-auto text-gray-300">{coverage.failed.includes(name) ? 'Check failed' :
+                            coverage.partial || coverage.failed.some(n=>!coverage.networks.includes(n)) ? 'Scan incomplete' : 'No balance found'}</span>
+                        </div>)}
+                      </details>}
+                      <div role="status" className="my-4 space-y-1 text-center text-sm text-amber-200">
+                        {scanWarning && <p>ⓘ {scanWarning}</p>}
+                        {unpricedCount>0 && <p>{unpricedCount} asset{unpricedCount===1?"":"s"} without a USD price. Check for routes in the asset list.</p>}
+                      </div>
+                      {foundTokens.length>0 && <>
+                        <button type="button" onClick={()=>panel==='all'?(setLastCheck(null),setPanel('closed')):showAssets()} aria-expanded={panel==='all'}
+                          title={panel==='all'?'Hide assets':'View recovery options for one asset at a time'}
+                          className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 py-4 text-base font-bold hover:brightness-110 sm:text-xl">
+                          {panel==='all'?'Hide assets ↑':`View all ${foundTokens.length} asset${foundTokens.length===1?'':'s'} ↓`}
+                        </button>
+                      </>}
+                    </section>
+                    {(!inlineNetwork && panel!=='closed') && renderAssets()}
                     </>)}
 
                     {selectedRecoveryToken && (
@@ -1051,7 +1437,8 @@ export default function AppPortal() {
                         <div className="mobile-wallet-handoff my-3 rounded-xl border border-violet-400/20 bg-[#100d1c] p-3 text-sm text-gray-300 sm:hidden">
                           Connect your wallet directly in the widget below. On mobile, standard approval routes are preferred for wallet compatibility.
                         </div>
-<div className="lifi-widget-shell mt-3 min-w-0 rounded-[24px] border border-white/10 bg-[#09090b]">
+{!widgetEdited && routePreflight.status==='no-route' && <p role="status" className="my-3 rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200">No initial route to the network currency for this amount. If the source token is missing, choose another asset.</p>}
+<div ref={finderWidget} className="lifi-widget-shell mt-3 min-w-0 rounded-[24px] border border-white/10 bg-[#09090b]">
                           <LiFiWidget key={`${getTokenChainId(selectedRecoveryToken)}-${getTokenAddress(selectedRecoveryToken)}-${recoveryWidgetNonce}`} integrator="DustSweeper" config={finderConfig as any} />
                         </div>
                                                 {!widgetEdited && ['incomplete', 'wrong-network', 'simulation-failed', 'insufficient-gas', 'no-route', 'error'].includes(routePreflight.status) && (
@@ -1073,21 +1460,6 @@ export default function AppPortal() {
             {/* WALLET */}
             {activeTab === 'alchemy' && (() => {
               const walletAssets = portfolioTokens.filter(hasPositiveWalletBalance);
-              const walletNetworks = [...new Set(walletAssets.map((token) => getNetworkDisplay(token)))].filter(Boolean);
-              const walletDustAssets = walletAssets.filter((token) => {
-                const value = Number(token?.valueUsd || 0);
-                return value > 0 && value <= 5;
-              });
-              const walletDustValue = walletDustAssets.reduce((sum, token) => sum + Number(token?.valueUsd || 0), 0);
-              const walletNetworkTotals = walletAssets.reduce((acc: Record<string, number>, token) => {
-                const network = getNetworkDisplay(token) || 'Unknown network';
-                acc[network] = (acc[network] || 0) + Number(token?.valueUsd || 0);
-                return acc;
-              }, {});
-              const topWalletNetworks = Object.entries(walletNetworkTotals)
-                .sort(([, a], [, b]) => b - a)
-                .slice(0, 6);
-
               return (
                 <div className="space-y-5 animate-in fade-in zoom-in-95 duration-300">
                   <div className="rounded-[32px] border border-white/10 bg-gradient-to-br from-white/[0.06] to-white/[0.015] p-6 shadow-2xl sm:p-8">
@@ -1135,124 +1507,15 @@ export default function AppPortal() {
                       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">Enter any public EVM wallet address to see balances, networks and portfolio value.</p>
                     </div>
                   ) : (
-                    <>
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <div className="rounded-[24px] border border-white/10 bg-white/[0.025] p-5 shadow-xl">
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-gray-500">Portfolio</p>
-                          <p className="mt-2 text-2xl font-black text-white">${portfolioTotal}</p>
-                          <p className="mt-1 text-[10px] text-gray-600">Estimated current value</p>
-                        </div>
-                        <div className="rounded-[24px] border border-white/10 bg-white/[0.025] p-5 shadow-xl">
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-gray-500">Assets</p>
-                          <p className="mt-2 text-2xl font-black text-white">{walletAssets.length}</p>
-                          <p className="mt-1 text-[10px] text-gray-600">Positive balances found</p>
-                        </div>
-                        <div className="rounded-[24px] border border-white/10 bg-white/[0.025] p-5 shadow-xl">
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-gray-500">Networks</p>
-                          <p className="mt-2 text-2xl font-black text-white">{walletNetworks.length}</p>
-                          <p className="mt-1 text-[10px] text-gray-600">Networks with assets</p>
-                        </div>
-                        <div className="rounded-[24px] border border-purple-400/15 bg-purple-500/[0.06] p-5 shadow-xl">
-                          <p className="text-[9px] font-bold uppercase tracking-widest text-purple-300">Low-value assets</p>
-                          <p className="mt-2 text-2xl font-black text-white">${walletDustValue.toFixed(2)}</p>
-                          <p className="mt-1 text-[10px] text-gray-500">{walletDustAssets.length} asset{walletDustAssets.length === 1 ? '' : 's'} ≤ $5</p>
-                        </div>
-                      </div>
-
-                      {topWalletNetworks.length > 0 && (
-                        <div className="rounded-[28px] border border-white/10 bg-white/[0.025] p-5 shadow-xl sm:p-6">
-                          <div className="mb-5 flex items-center justify-between gap-4">
-                            <div>
-                              <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Portfolio distribution</p>
-                              <h3 className="mt-1 text-lg font-black text-white">Where your crypto is</h3>
-                            </div>
-                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest text-gray-500">Live data</span>
-                          </div>
-                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {topWalletNetworks.map(([network, value]) => (
-                              <div key={network} className="rounded-2xl border border-white/[0.06] bg-black/20 p-4">
-                                <div className="flex items-center justify-between gap-3">
-                                  <span className="truncate text-sm font-bold text-white">{network}</span>
-                                  <span className="shrink-0 text-sm font-black text-purple-300">${formatUsd(value)}</span>
-                                </div>
-                                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                                  <div className="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500" style={{ width: `${Math.min(100, Object.values(walletNetworkTotals).reduce((sum, total) => sum + total, 0) > 0 ? (value / Object.values(walletNetworkTotals).reduce((sum, total) => sum + total, 0)) * 100 : 0)}%` }} />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="rounded-[28px] border border-white/10 bg-white/[0.025] p-5 shadow-xl sm:p-6">
-                        <div className="mb-6 flex items-center justify-between gap-4">
-                          <div>
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Your assets</p>
-                            <h3 className="mt-1 text-lg font-black text-white">Tokens in this wallet</h3>
-                          </div>
-                          <span className="rounded-full border border-purple-400/20 bg-purple-500/10 px-3 py-1.5 text-[10px] font-bold uppercase text-purple-300">{walletAssets.length} assets</span>
-                        </div>
-                        <div className="space-y-2">
-                          {walletAssets.length === 0 ? (
-                            <div className="rounded-2xl border border-dashed border-white/10 py-12 text-center text-sm text-gray-600">No positive token balances found.</div>
-                          ) : walletAssets.map((token, i) => {
-                            const displayToken = getTokenDisplay(token);
-                            const networkLabel = getNetworkDisplay(token);
-                            const valueUsd = Number(token?.valueUsd || 0);
-                            const logo = String(token?.logo || '').trim();
-
-                            return (
-                              <div key={`${token.network}-${token.tokenAddress || 'native'}-${i}`} className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-4 transition hover:border-white/[0.12] hover:bg-white/[0.04]">
-                                <div className="flex min-w-0 items-center gap-3">
-                                  {logo ? (
-                                    <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/10 bg-black/20" />
-                                  ) : (
-                                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-purple-400/15 bg-purple-500/10 text-[10px] font-black text-purple-300">{displayToken.symbol.slice(0, 3)}</div>
-                                  )}
-                                  <div className="min-w-0">
-                                    <p className="truncate text-sm font-bold text-white">
-                                      {displayToken.symbol}
-                                      <span className="font-medium text-gray-400"> · {displayToken.name}</span>
-                                    </p>
-                                    <p className="mt-1 truncate text-[10px] font-semibold uppercase tracking-wider text-gray-500">{networkLabel}</p>
-                                  </div>
-                                </div>
-                                <div className="shrink-0 text-right">
-                                  <p className="text-sm font-bold text-gray-200">{getTokenBalanceNumber(token).toLocaleString(undefined, { maximumFractionDigits: 6 })}</p>
-                                  <p className={`mt-1 text-[11px] ${valueUsd > 0 && valueUsd <= 5 ? 'text-purple-300' : 'text-gray-500'}`}>${formatUsd(valueUsd)}</p>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {walletDustAssets.length > 0 && (
-                        <div className="rounded-[28px] border border-purple-400/15 bg-gradient-to-br from-purple-500/[0.10] to-transparent p-5 shadow-xl sm:p-6">
-                          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                            <div>
-                              <p className="text-[10px] font-bold uppercase tracking-widest text-purple-300">🧹 Dust opportunity</p>
-                              <h3 className="mt-1 text-xl font-black text-white">You have ${walletDustValue.toFixed(2)} in low-value assets</h3>
-                              <p className="mt-1 text-sm text-gray-500">These assets may be worth reviewing in Dust Finder.</p>
-                            </div>
-                            <button
-                              onClick={() => {
-                                if (!canLeaveRecovery()) return;
-                                if (finderAddress !== portfolioResultAddress) {
-                                  setUserAddressInput(portfolioResultAddress); setScanStep('initial');
-                                  setSelectedRecoveryToken(null); setScanError('');
-                                  setWidgetStates(current => ({ ...current, finder: EMPTY_WIDGET_STATE }));
-                                }
-                                selectTool('finder');
-                              }}
-                              className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-5 text-[10px] font-black uppercase tracking-[0.14em] text-white shadow-[0_12px_28px_rgba(109,40,217,0.28)] transition hover:from-purple-500 hover:to-indigo-500"
-                            >
-                              Review this wallet in Finder →
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </>
+                    <WalletResults key={portfolioResultAddress} assets={walletAssets} address={portfolioResultAddress} total={portfolioTotal} review={()=>{
+                      if (!canLeaveRecovery()) return;
+                      if (finderAddress !== portfolioResultAddress) {
+                        setUserAddressInput(portfolioResultAddress); setScanStep('initial');
+                        setSelectedRecoveryToken(null); setScanError('');
+                        setWidgetStates(current => ({ ...current, finder: EMPTY_WIDGET_STATE }));
+                      }
+                      selectTool('finder');
+                    }}/>
                   )}
                 </div>
               );
@@ -1330,46 +1593,9 @@ export default function AppPortal() {
                     <p className="mt-5 text-[10px] font-semibold uppercase tracking-widest text-gray-600">Data provided by GoPlus</p>
                   </div>
                 ) : (
-                  <div className="space-y-5 animate-in zoom-in-95 duration-500">
-                    <div className="rounded-[32px] border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent p-6 shadow-2xl sm:p-8">
-                      <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">GoPlus token contract data</p>
-                          <h3 className="mt-2 text-3xl font-black text-white">TOKEN DETAILS</h3>
-                          {safetyResult?.tokenName && <p className="mt-2 text-sm text-gray-400">{safetyResult.tokenName} <span className="text-white">({safetyResult.tokenSymbol || '—'})</span></p>}
-                        </div>
-                        <button onClick={() => { setSafetyStep('initial'); setSafetyResult(null); setSafetyError(''); }} className="rounded-xl border border-white/10 bg-white/[0.05] px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 transition hover:bg-white/10 hover:text-white">Scan another</button>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        {[
-                          ['Honeypot', safetyResult?.isHoneypot === '1' ? 'YES' : safetyResult?.isHoneypot === '0' ? 'NO' : 'No data'],
-                          ['Buy Tax', safetyResult?.buyTax !== undefined && safetyResult?.buyTax !== null && String(safetyResult.buyTax).trim() !== '' ? `${(parseFloat(safetyResult.buyTax) * 100).toFixed(1)}%` : 'No data'],
-                          ['Sell Tax', safetyResult?.sellTax !== undefined && safetyResult?.sellTax !== null && String(safetyResult.sellTax).trim() !== '' ? `${(parseFloat(safetyResult.sellTax) * 100).toFixed(1)}%` : 'No data'],
-                          ['Mintable', safetyResult?.isMintable === '1' ? 'YES' : safetyResult?.isMintable === '0' ? 'NO' : 'No data'],
-                          ['Blacklist', safetyResult?.isBlacklisted === '1' ? 'YES' : safetyResult?.isBlacklisted === '0' ? 'NO' : 'No data'],
-                          ['Proxy', safetyResult?.isProxy === '1' ? 'YES' : safetyResult?.isProxy === '0' ? 'NO' : 'No data'],
-                          ['Open Source', safetyResult?.isOpenSource === '1' ? 'YES' : safetyResult?.isOpenSource === '0' ? 'NO' : 'No data'],
-                          ['Hidden Owner', safetyResult?.hiddenOwner === '1' ? 'YES' : safetyResult?.hiddenOwner === '0' ? 'NO' : 'No data'],
-                          ['Transfer Pause', safetyResult?.transferPausable === '1' ? 'YES' : safetyResult?.transferPausable === '0' ? 'NO' : 'No data'],
-                        ].map(([label, value]) => (
-                          <div key={String(label)} className="rounded-2xl border border-white/[0.06] bg-black/25 p-4">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-600">{label}</p>
-                            <p className={`mt-2 text-sm font-black ${value === 'No data' ? 'text-gray-500' : 'text-white'}`}>{value}</p>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <div className="rounded-2xl border border-white/[0.06] bg-black/25 p-4">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-600">Holders</p>
-                          <p className={`mt-2 text-lg font-black ${safetyResult?.holderCount ? 'text-white' : 'text-gray-500'}`}>{safetyResult?.holderCount ? Number(safetyResult.holderCount).toLocaleString() : 'No data'}</p>
-                        </div>
-                        <div className="rounded-2xl border border-white/[0.06] bg-black/25 p-4">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-600">Network</p>
-                          <p className="mt-2 text-lg font-black text-white">{safetyResult?.detectedNetwork || 'No data'}</p>
-                        </div>
-                      </div>
+                  <div className="mx-auto max-w-[900px] space-y-5 animate-in zoom-in-95 duration-500">
+                    <div className="rounded-[26px] border border-purple-200/25 bg-gradient-to-b from-[#1b192c] via-[#100f1b] to-[#0c0b13] p-4 text-white shadow-2xl sm:p-7">
+                      <RiskOverview data={safetyResult??{}} reset={()=>{setSafetyStep('initial');setSafetyResult(null);setSafetyError('');}}/>
 
                       {Array.isArray(safetyResult?.networksFound) && safetyResult.networksFound.length > 1 && (
                         <div className="mt-3 rounded-2xl border border-blue-400/10 bg-blue-400/[0.04] p-4 text-left">
@@ -1427,7 +1653,7 @@ export default function AppPortal() {
         </div>
 
         {/* Footer notices are relevant after scanning, not on the landing form. */}
-        {scanStep === 'result' && <div className="mt-5 grid gap-3 text-sm leading-relaxed text-gray-400 md:grid-cols-2">
+        {activeTab==='finder' && scanStep === 'result' && <div className="mt-5 grid gap-3 text-sm leading-relaxed text-gray-400 md:grid-cols-2">
           <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"><span className="mr-2">ℹ️</span>All wallet assets with a positive balance are shown regardless of value. Tokens with no reliable price or liquidity may still be unavailable for routing.</div>
           <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"><span className="mr-2">⚠️</span>If you see “No Routes Available”, LI.FI may not have an executable route for that asset or amount. Dust Sweeper does not impose a $1 minimum.</div>
         </div>}
@@ -1438,4 +1664,173 @@ export default function AppPortal() {
       </main>
     </div>
   );
+}
+
+function WalletResults({assets,address,total,review}:{
+  assets:any[];address:string;total:string;review:()=>void;
+}) {
+  const [selected,setSelected]=useState('');
+  const [query,setQuery]=useState('');
+  const [limit,setLimit]=useState(10);
+  const networks = [...new Set(assets.map(finderNetwork))].map(name=>{
+    const tokens=assets.filter(t=>finderNetwork(t)===name);
+    return {name,count:tokens.length,value:getPricedAssetsValue(tokens),priced:tokens.some(t=>Number(t.priceUsd)>0)};
+  }).sort((a,b)=>b.value-a.value);
+  const network=networks.some(n=>n.name===selected)?selected:'';
+  const priced=assets.filter(t=>Number(t.priceUsd)>0);
+  const dust=priced.filter(t=>Number(t.valueUsd)>0 && Number(t.valueUsd)<5);
+  const matches=visibleAssets(assets,{network:network||'all',search:query,price:'all'},finderNetwork,getTokenDisplay);
+  function filter(name:string) { setSelected(name); setQuery(''); setLimit(10); }
+  return <section aria-label="Wallet results" className="mx-auto max-w-[900px] space-y-4">
+    <div className="rounded-[26px] border border-purple-200/25 bg-gradient-to-b from-[#1b192c] via-[#100f1b] to-[#0c0b13] p-4 text-white sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-bold text-purple-200"><ToolIcon name="alchemy"/>Wallet overview</h3>
+        <span className="font-mono text-sm text-gray-300">{shortAddr(address)}</span>
+      </div>
+      <div className="mt-4 text-center">
+        <p className="text-gray-200">Estimated portfolio value</p>
+        <div className="flex items-center justify-center">
+          <ValueWave/>
+          <strong className="max-w-[90%] break-all bg-gradient-to-b from-fuchsia-200 to-purple-500 bg-clip-text px-2 text-[clamp(2rem,10vw,5rem)] font-extrabold leading-tight tracking-tight text-transparent tabular-nums">
+            {priced.length ? <AnimatedAmount value={Number(total)}/> : <span className="text-xl">{assets.length?'No prices available':'No balances found'}</span>}
+          </strong>
+          <div className="flex min-w-0 flex-1 -scale-x-100"><ValueWave/></div>
+        </div>
+        <p className="mt-1 text-sm">{assets.length} asset{assets.length===1?'':'s'} across {networks.length} network{networks.length===1?'':'s'}</p>
+        {assets.length>priced.length && <p className="mt-1 text-xs text-amber-200">{assets.length-priced.length} without a USD price, excluded from the estimate</p>}
+        {priced.length>0 && <div className="mx-auto mt-5 grid max-w-xl grid-cols-2 gap-3">
+          {([['Dust under $5',getPricedAssetsValue(dust)],['Other assets',getPricedAssetsValue(priced.filter(t=>Number(t.valueUsd)>=5))]] as const).map(([label,value])=>
+            <div key={label} className="rounded-2xl border border-purple-300/30 bg-white/[0.025] p-3 text-sm text-purple-100">{label}<strong className="block break-all text-xl text-white sm:text-2xl">{summaryUsd(value)}</strong></div>)}
+        </div>}
+      </div>
+      {networks.length>0 && <>
+        <div className="mb-2 mt-5 flex items-center justify-between gap-2"><h4 className="font-bold">Filter by network</h4>
+          <button type="button" aria-pressed={!network} onClick={()=>filter('')} className="min-h-11 text-sm text-purple-300 underline underline-offset-4">All networks</button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {networks.map(n=><button key={n.name} type="button" onClick={()=>filter(network===n.name?'':n.name)} aria-pressed={network===n.name}
+            className="flex min-h-14 cursor-pointer items-center gap-2 rounded-2xl border border-white/15 bg-white/[.025] px-3 py-2 text-sm hover:border-purple-400 aria-pressed:border-purple-400 aria-pressed:bg-purple-500/20">
+            <NetworkMark name={n.name}/><span className="min-w-0 flex-1 break-words text-left font-semibold">{n.name} <span className="text-xs font-normal text-gray-400">({n.count})</span></span>
+            <strong className="max-w-[42%] break-all">{n.priced?summaryUsd(n.value):'No price'}</strong>
+            <span aria-hidden="true" className="text-purple-300">{network===n.name?'✓':'›'}</span>
+          </button>)}
+        </div>
+      </>}
+      {dust.length>0 && <button type="button" onClick={review} className="mt-5 w-full rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 py-4 font-bold hover:brightness-110">Review this wallet in Dust Finder →</button>}
+    </div>
+    {assets.length>0 && <div className="rounded-[24px] border border-white/10 bg-[#100f19] p-3 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-lg font-bold">{network||'All assets'} <span className="text-sm text-purple-300">({matches.length})</span></h3>
+        <input aria-label="Search wallet assets" type="search" value={query} placeholder="Search name or symbol" onChange={e=>{setQuery(e.target.value);setLimit(10);}} className="min-h-11 w-full rounded-xl border border-white/15 bg-black/20 px-3 text-white sm:w-64"/>
+      </div>
+      <div className="space-y-2">
+        {matches.length===0 && <p className="p-4 text-center text-gray-300">No matching assets</p>}
+        {matches.slice(0,limit).map((token,i)=>{
+          const displayToken=getTokenDisplay(token),networkName=finderNetwork(token),tokenAmount=getTokenBalanceNumber(token);
+          return <div key={i} className="@container rounded-2xl border border-white/10 bg-white/[0.025] p-4">
+            <div className="grid grid-cols-2 items-center gap-3 @[480px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                    <div className="col-span-2 min-w-0 @[480px]:col-span-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <bdi className="max-w-full truncate text-lg font-bold text-white" title={displayToken.symbol}>{displayToken.symbol}</bdi>
+                        {![displayToken.symbol,networkName,'unknown','unknown token','native token'].some(text=>text.trim().toLowerCase()===displayToken.name.trim().toLowerCase()) &&
+                          <bdi className="max-w-full truncate text-sm text-gray-400" title={displayToken.name}>{displayToken.name}</bdi>}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-gray-300 [&_svg]:size-4">
+                        <NetworkMark name={networkName}/>{networkName}
+                      </div>
+                    </div>
+                    <div className="min-w-0 @[480px]:text-right">
+                      <p className="text-xs text-gray-400">Balance</p>
+                      <p className="mt-1 break-all font-medium text-white tabular-nums">{displayAssetAmount(tokenAmount)}</p>
+                    </div>
+                    <div className="min-w-0 text-right @[480px]:pr-3">
+                      <p className="text-xs text-gray-400">Est. value</p>
+                      {Number(token?.priceUsd || 0)>0 ?
+                        <p className="mt-1 break-all font-semibold text-white tabular-nums">${formatUsd(token.valueUsd)}</p> :
+                        <p className="mt-1 text-sm text-gray-400">No price</p>}
+                    </div>
+            </div>
+          </div>;
+        })}
+      </div>
+      {matches.length>limit && <button type="button" onClick={()=>setLimit(n=>n+20)} className="mt-3 min-h-12 w-full rounded-xl border border-white/15 text-sm font-semibold hover:bg-white/5">Show more assets · {limit} of {matches.length}</button>}
+    </div>}
+  </section>;
+}
+
+
+function RiskOverview({data,reset}:{data:any;reset:()=>void}) {
+  const palette={
+    alert:'border-rose-400/40 bg-rose-500/10 text-rose-300',
+    review:'border-amber-400/30 bg-amber-400/[0.07] text-amber-200',
+    clear:'border-emerald-400/25 bg-emerald-400/[0.06] text-emerald-300',
+    unknown:'border-white/15 bg-white/5 text-gray-300',
+  };
+  const tests = [
+    ['isHoneypot','Honeypot','Selling may be blocked.','No sell trap reported.','alert'],
+    ['isBlacklisted','Blacklist','The contract can block specific addresses.','No address blocking reported.','alert'],
+    ['isMintable','Minting','New tokens can increase supply.','No minting function reported.','review'],
+    ['transferPausable','Transfer pause','Transfers can be suspended.','No pause function reported.','review'],
+    ['hiddenOwner','Hidden owner','Control may remain with an undisclosed owner.','No hidden owner reported.','alert'],
+    ['isProxy','Proxy contract','The contract logic may change.','No proxy reported.','review'],
+    ['isOpenSource','Open source','Source code is available for inspection.','Source code is not public.','review'],
+  ] as const;
+  const checks=tests.map(([key,title,yesText,noText,severity])=>{
+    const yes=data[key]==='1', no=data[key]==='0';
+    const issue=key==='isOpenSource'?no:yes;
+    const tone= !yes&&!no ? 'unknown' : issue ? severity : 'clear';
+    return {title,answer:yes?'Yes':no?'No':'No data',detail:yes?yesText:no?noText:'GoPlus did not report this check.',tone} as const;
+  });
+  const order={alert:0,review:1,unknown:2,clear:3};
+  checks.sort((a,b)=>order[a.tone]-order[b.tone]);
+  const alerts=checks.filter(c=>c.tone==='alert');
+  const review=checks.filter(c=>c.tone==='review');
+  const taxes=['buyTax','sellTax'].map(key=>{
+    const raw=String(data[key]??'').trim();
+    const n=Number(raw)*100;
+    return raw && Number.isFinite(n) && n>=0 ? n : null;
+  });
+  const incomplete=checks.some(c=>c.tone==='unknown') || taxes.includes(null);
+  const tone=alerts.length?'alert':review.length||taxes.some(n=>n!==null&&n>0)?'review':incomplete?'unknown':'clear';
+  const heading=alerts.length?'Contract warnings':tone==='review'?'Details to review':incomplete?'Incomplete scan':'No warnings in these checks';
+  const description=alerts.length?alerts.map(c=>c.detail).join(' '):review.length?review.map(c=>c.detail).join(' '):tone==='review'?'GoPlus reports a tax on trades. Check the amounts below.':incomplete?'Some contract data is missing.':'These checks cannot guarantee that the token can be sold.';
+  const network=data.detectedNetwork==='BNB Chain'?'BNB Smart Chain':data.detectedNetwork;
+  const symbol=String(data.tokenSymbol||'').trim(), name=String(data.tokenName||'').trim();
+  return <section aria-label="Scam scan results" className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-widest text-purple-300">Scam Scan · GoPlus</p>
+        <h3 className="mt-1 break-all text-2xl font-bold"><bdi>{symbol||name||'Token scan'}</bdi>
+          {name&&symbol&&name.toLowerCase()!==symbol.toLowerCase()&& <bdi className="ml-2 text-base font-normal text-gray-300">{name}</bdi>}
+        </h3>
+      </div>
+      <button onClick={reset} className="min-h-11 rounded-xl border border-purple-300/30 bg-purple-500/10 px-4 text-sm font-semibold text-purple-100 hover:bg-purple-500/20">Scan another</button>
+    </div>
+    <div className={`flex items-start gap-3 rounded-2xl border p-4 sm:p-5 ${palette[tone]}`}>
+      <svg aria-hidden="true" className="size-9 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6z"/><path d="M12 7v5m0 4v.2"/></svg>
+      <div><h4 className="text-xl font-bold">{heading}</h4><p className="mt-1 text-sm leading-6 text-gray-100">{description}</p></div>
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span className="flex items-center gap-2 font-semibold [&_svg]:size-6">{network&&<NetworkMark name={network}/>}{network||'Network unknown'}</span>
+      <span className="text-gray-300">Holders <strong className="ml-1 text-white">{data.holderCount!=null && /^\d+$/.test(String(data.holderCount))?Number(data.holderCount).toLocaleString('en-US'):'No data'}</strong></span>
+    </div>
+    <div className="grid grid-cols-2 gap-3">
+      {taxes.map((tax,i)=><div key={i} className="rounded-2xl border border-purple-300/20 bg-purple-500/[0.06] p-3 text-center sm:p-4">
+        <p className="text-sm text-purple-100">{i?'Sell tax':'Buy tax'}</p>
+        <strong className={`mt-1 block break-all text-2xl ${tax===null?'text-gray-400':tax>0?'text-amber-200':'text-white'}`}>{tax===null?'No data':tax>0&&tax<0.1?'<0.1%':tax.toFixed(1)+'%'}</strong>
+      </div>)}
+    </div>
+    <div>
+      <h4 className="mb-3 text-lg font-bold">Contract checks</h4>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {checks.map(c=><div key={c.title} className={`rounded-2xl border p-3 sm:p-4 sm:last:col-span-2 ${palette[c.tone]}`}>
+          <div className="flex flex-wrap items-center justify-between gap-1 text-sm font-semibold">
+            <span className="text-white">{c.title}</span>
+            <span>{c.tone==='clear'?'✓':c.tone==='unknown'?'?':'⚠'} {c.answer}</span>
+          </div>
+          <p className="mt-1 text-sm text-gray-300">{c.detail}</p>
+        </div>)}
+      </div>
+    </div>
+  </section>;
 }

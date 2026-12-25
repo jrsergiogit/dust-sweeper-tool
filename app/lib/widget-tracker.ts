@@ -3,6 +3,10 @@ import { valueBucket } from './recovery-math';
 export type WidgetFeature = 'finder' | 'bridge' | 'swap' | 'safety';
 export type WidgetState = {
   status: 'idle' | 'available' | 'no-route' | 'selected' | 'started' | 'approval' | 'waiting' | 'submitted' | 'processing' | 'completed' | 'failed' | 'cancelled';
+  // UI-only source identity. Never spread it into analytics.
+  source?: {chainId:string; token:string; wallet:string};
+  simulationFailed?: boolean;
+  verifyWidgetError?: boolean;
   message: string; busy: boolean; partial?: boolean; label?: string; operationId?: string;
 };
 type Props = Record<string, string | number | boolean>;
@@ -35,17 +39,39 @@ function metadata(route: any): Props {
 export function hasPartialTransfer(route: any): boolean {
   return processesOf(route).some(p => upper(p?.status) === 'DONE' && p?.txHash && !/ALLOWANCE|PERMIT|APPROVAL|CHAIN_SWITCH/.test(upper(p?.type)));
 }
-export function failureCategory(payload: any): string {
+function sourceOf(route:any) {
+  const action = route?.steps?.[0]?.action;
+  return {
+    chainId:String(route?.fromChainId ?? action?.fromChainId ?? ''),
+    token:String(route?.fromToken?.address ?? action?.fromToken?.address ?? '').toLowerCase(),
+    wallet:String(route?.fromAddress ?? action?.fromAddress ?? '').toLowerCase(),
+  };
+}
+export function simulationText(text:string):boolean {
+  const plain=text.replace(/[\u200b-\u200d\ufeff]/g,'').replace(/\s+/g,' ');
+  return /\bsimulation (?:has )?failed\b|\bfailed to simulate\b|\bsimulation_failed\b/i.test(plain);
+}
+
+export function failureCategory(payload: any, detectSimulation = true): string {
   const route = routeFrom(payload);
   const failed = processesOf(route).filter(p => ['FAILED', 'REVERTED', 'ERROR'].includes(upper(p.status)));
   const errors = [payload?.error, payload?.process?.error, payload?.action?.error, ...failed.map(p => p?.error)];
+  if (detectSimulation) {
+    for (const step of stepsOf(route)) {
+      if (upper(step?.execution?.status)==='FAILED') errors.push(step.execution.error);
+    }
+    errors.push(payload?.process?.error?.cause, payload?.error?.cause, route?.error);
+  }
   const codes = errors.flatMap(e => [e?.code, e?.cause?.code]);
-  const message = [payload?.message, payload?.process?.message, ...errors.flatMap(e => [e?.message, e?.cause?.message, e?.name]), ...failed.map(p => p?.message)].filter(Boolean).join(' ').toLowerCase();
+  const message = [payload?.message, payload?.process?.message, ...errors.flatMap(e => [e?.message, e?.cause?.message, e?.name,
+    ...(detectSimulation ? [typeof e==='string'?e:'', e?.response?.data?.message, e?.cause?.response?.data?.message, e?.data?.message, e?.details, e?.shortMessage, e?.data?.error?.message, e?.code] : [])]), ...failed.map(p => p?.message)].filter(Boolean).join(' ').toLowerCase();
   if (codes.some(code => String(code) === '4001' || String(code) === 'ACTION_REJECTED') || /user.{0,15}(reject|denied|cancel)|rejected.{0,15}user/.test(message)) return 'user_cancelled';
   if (/insufficient funds|insufficient.*gas|funds for gas|gas balance/.test(message)) return 'insufficient_gas';
   if (/chain mismatch|wrong network|chain.*not.*configured|switch.*chain/.test(message)) return 'wrong_network';
   if (/slippage|price impact|price.*changed/.test(message)) return 'price_changed';
   if (/timeout|timed out|network error|failed to fetch|rpc/.test(message)) return 'network_error';
+  // HTTP 422 alone does not establish a simulation failure.
+  if (detectSimulation && simulationText(message)) return 'simulation_failed';
   if (/execution reverted|transaction.*reverted/.test(message)) return 'transaction_reverted';
   return 'execution_error';
 }
@@ -56,6 +82,7 @@ function failureMessage(category: string, partial: boolean): string {
     wrong_network: 'The wallet reported a network mismatch. Use the network requested by LI.FI.',
     price_changed: 'The quote or price conditions changed. Review an updated route in LI.FI.',
     network_error: 'The wallet or route service could not finish the request. Check its transaction status in LI.FI before retrying.',
+    simulation_failed: 'LI.FI could not simulate this route. Check the operation and any existing approvals before retrying.',
     transaction_reverted: 'The route reported a reverted transaction. Review the transaction details and network fee in LI.FI.',
     execution_error: 'The operation did not complete. Review the details in LI.FI before retrying.',
   };
@@ -121,17 +148,19 @@ export class WidgetTracker {
         ...props, route_status: 'completed', start_observed: operation.started,
         output_value_bucket: valueBucket(Number(route?.toAmountUSD || 0)),
       });
-      this.options.update(feature, { status: 'completed', busy: false, operationId: operation.id, label: label(route), message: 'LI.FI reported this operation complete. Review the transaction details below.' });
+      this.options.update(feature, { status: 'completed', busy: false, ...(feature==='finder' ? {source:sourceOf(route)} : {}), operationId: operation.id, label: label(route), message: 'LI.FI reported this operation complete. Review the transaction details below.' });
       return;
     }
     if (event === 'routeExecutionFailed') {
       operation.busy = false;
-      const category = failureCategory(payload);
+      const category = failureCategory(payload,feature==='finder');
       const partial = hasPartialTransfer(route);
       this.once(`${operation.id}:failed:${category}`, category === 'user_cancelled' ? `${p}_cancelled` : `${p}_execution_failed`, {
         ...props, error_category: category, route_status: category === 'user_cancelled' ? 'cancelled' : 'failed', partial_execution: partial,
       });
       this.options.update(feature, { status: category === 'user_cancelled' ? 'cancelled' : 'failed', busy: false, partial,
+        ...(feature==='finder' && category==='execution_error' && !partial ? {verifyWidgetError:true, source:sourceOf(route)} : {}),
+        ...(category==='simulation_failed' ? {simulationFailed:true, source:sourceOf(route)} : {}),
         operationId: operation.id, label: label(route), message: failureMessage(category, partial) });
       // Never remount the widget, blacklist a tool, or restart a transaction here.
       return;
