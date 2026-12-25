@@ -82,7 +82,7 @@ type DashboardData = {
   ok: boolean;
   generated_at: string;
   period_days: number;
-  period_mode?: "since_update" | "days";
+  period_mode?: "all_time" | "days";
   measurement_started_at?: string | null;
   analytics_version?: number;
   period_start?: string;
@@ -146,7 +146,7 @@ function DailyChart({ rows }: { rows: DailyRow[] }) {
 
   return (
     <div className="overflow-x-auto pb-2">
-      <div className="flex min-w-[720px] items-end gap-2 pt-8">
+      <div className="flex items-end gap-2 pt-8" style={{minWidth:recent.length*24}}>
         {recent.map((row) => {
           const height = row.sessions > 0 ? Math.max(6, Math.round((row.sessions / max) * 180)) : 0;
           const recoveryHeight = row.sessions > 0 && row.recovery_completed > 0
@@ -156,7 +156,7 @@ function DailyChart({ rows }: { rows: DailyRow[] }) {
             <div key={row.date} className="group flex min-w-0 flex-1 flex-col items-center">
               <div className="relative flex h-[190px] w-full items-end justify-center">
                 <div
-                  className="relative w-[70%] min-w-3 rounded-t-md bg-white/10 transition group-hover:bg-white/15"
+                  className="relative w-[70%] max-w-16 min-w-3 rounded-t-md bg-white/10 transition group-hover:bg-white/15"
                   style={{ height }}
                   title={`${row.date}: ${row.sessions} sessions, ${row.recovery_completed} sessions with recovery completed`}
                 >
@@ -188,7 +188,7 @@ function GroupTable({ title, rows }: { title: string; rows: GroupRow[] }) {
     <section className="min-w-0 rounded-3xl border border-white/10 bg-white/[0.03] p-5 shadow-xl">
       <h2 className="text-lg font-black text-white">{title}</h2>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full min-w-full text-left text-sm">
           <thead className="border-b border-white/10 text-[9px] font-black uppercase tracking-wide text-gray-400">
             <tr>
               <th className="pb-3 pr-4">Name</th>
@@ -338,7 +338,7 @@ function ToolSummary({data}: {data: DashboardData}) {
 
 export default function AnalyticsDashboardPage() {
   const [password, setPassword] = useState("");
-  const [days, setDays] = useState<number | "since_update">("since_update");
+  const [days, setDays] = useState<number | "all_time">(1);
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -356,7 +356,7 @@ export default function AnalyticsDashboardPage() {
     setError("");
 
     try {
-      const query = nextDays === "since_update" ? "period=since_update" : `days=${nextDays}`;
+      const query = nextDays === "all_time" ? "period=all_time" : `days=${nextDays}`;
       const response = await fetch(`/api/analytics-dashboard?${query}`, {
         headers: { Authorization: `Bearer ${nextPassword}` },
         cache: "no-store",
@@ -384,7 +384,7 @@ export default function AnalyticsDashboardPage() {
     void loadDashboard(days, password);
   }
 
-  function changeDays(nextDays: number | "since_update") {
+  function changeDays(nextDays: number | "all_time") {
     setDays(nextDays);
     if (password) void loadDashboard(nextDays, password);
   }
@@ -447,18 +447,18 @@ export default function AnalyticsDashboardPage() {
             <h1 className="mt-2 text-3xl font-black tracking-tight md:text-4xl">Dust Sweeper Analytics</h1>
             <p className="mt-2 text-sm text-gray-400">Updated {lastUpdated}</p>
             {data.period_start && data.period_end ? <p className="mt-1 text-xs text-gray-400">{data.period_start} – {data.period_end} · {data.time_zone}</p> : null}
-            {data.period_mode === "since_update" && data.measurement_started_at ? <p className="mt-2 text-xs text-purple-200">Nova medição desde {new Date(data.measurement_started_at).toLocaleString("pt-BR", { timeZone: data.time_zone || "UTC" })} · {data.time_zone || "UTC"}. Histórico preservado.</p> : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(["since_update", 7, 30, 90] as const).map((option) => (
+            {([1, 7, 30, "all_time"] as const).map((option) => (
               <button
                 key={option}
+                aria-pressed={days === option}
                 onClick={() => changeDays(option)}
                 disabled={loading}
                 className={`rounded-xl px-4 py-2 text-sm font-black ${days === option ? "bg-purple-700 text-white" : "border border-white/10 bg-white/[0.04] text-gray-400"}`}
               >
-                {option === "since_update" ? "Desde a atualização" : `${option} days`}
+                {option === "all_time" ? "All time" : option === 1 ? "Hoje" : `${option} dias`}
               </button>
             ))}
             <button
@@ -486,7 +486,7 @@ export default function AnalyticsDashboardPage() {
           {["Tools","Recovery","Routes","Audience","Balances"].map(label=><a key={label} href={"#"+label.toLowerCase()} className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold hover:border-purple-300">{label} ↓</a>)}
         </nav>
         <section className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <MetricCard label="Sessions" value={num(f.sessions)} note={data.period_mode === "since_update" ? "Desde o início da nova medição" : `${data.period_days}-day period`} />
+          <MetricCard label="Sessions" value={num(f.sessions)} note={data.period_mode === "all_time" ? "All time" : data.period_days === 1 ? "Hoje" : `${data.period_days} dias`} />
           <MetricCard label="Finder scans" value={num(f.scans)} note={`${pct(f.scan_rate)} of sessions`} />
           <MetricCard label="Routes available" value={num(f.route_available)} note="Sessions with at least one route" />
           <MetricCard label="Recovery completed" value={num(f.recovery_completed)} note={`${pct(f.total_recovery_rate)} of sessions`} />
@@ -536,7 +536,7 @@ export default function AnalyticsDashboardPage() {
               </section>
             ) : null}
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 shadow-xl">
-              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400">Daily trend</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400">Daily trend{data.period_days > 30 ? " · Last 30 days" : ""}</div>
               <h2 className="mt-1 text-lg font-black text-white">Sessions and recoveries</h2>
               <DailyChart rows={data.daily} />
             </div>

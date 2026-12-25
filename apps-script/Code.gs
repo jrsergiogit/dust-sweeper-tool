@@ -152,6 +152,8 @@ function appendEvent(data) {
 function buildDashboard(requestedDays, requestedPeriod) {
   let days = normalizeDays(requestedDays);
   const sheet = getEventsSheet(), timeZone = Session.getScriptTimeZone(), now = new Date();
+  const allTime = requestedPeriod === 'all_time';
+  if (allTime) days = 30; // Daily chart window only. Totals use all valid events.
   const sinceUpdate = requestedPeriod === 'since_update';
   const periodStart = sinceUpdate ? parseDate(PropertiesService.getScriptProperties().getProperty('ANALYTICS_PERIOD_START')) : null;
   if (sinceUpdate && (!periodStart || periodStart.getTime() > now.getTime())) {
@@ -183,7 +185,7 @@ function buildDashboard(requestedDays, requestedPeriod) {
       if (!timestamp || timestamp.getTime() > now.getTime() + 60000) continue;
       if (periodStart && timestamp.getTime() < periodStart.getTime()) continue;
       const date = Utilities.formatDate(timestamp, timeZone, 'yyyy-MM-dd');
-      if (!daily[date]) continue;
+      if (!daily[date] && (!allTime || date > dateKeys[dateKeys.length - 1])) continue;
       const event = text(get('event')), sessionId = text(get('session_id')) || 'legacy-row-' + r;
       if (!event) continue;
       const eventId = text(get('event_id'));
@@ -200,6 +202,11 @@ function buildDashboard(requestedDays, requestedPeriod) {
   }
   // Old rows retain receipt time. Missing history is never fabricated.
   records.sort(function (a, b) { return a.timestamp - b.timestamp || a.row - b.row; });
+  const firstDate = allTime ? (records.length ? records[0].date : dateKeys[dateKeys.length - 1]) : dateKeys[0];
+  if (allTime) {
+    days = Math.round((calendarAnchor.getTime() - Date.parse(firstDate + 'T12:00:00.000Z')) / 86400000) + 1;
+    dateKeys.splice(0, Math.max(0, dateKeys.length - days));
+  }
   const toolEvents = dict();
   const sessions = dict(), featureCounts = dict(), routeStatuses = dict(), routeTools = dict(), chains = dict();
   const failures = dict(), cancellations = dict(), operations = dict();
@@ -252,6 +259,7 @@ function buildDashboard(requestedDays, requestedPeriod) {
       }
     }
     const day = daily[record.date];
+    if (!day) return; // Older events already included in session and operation totals.
     day.any[id] = true;
     if (finder) {
       const mapping = { wallet_scan_started: 'scans', wallet_assets_found: 'assets', recovery_asset_selected: 'selected', recovery_route_available: 'route', recovery_completed: 'recovered' };
@@ -298,8 +306,8 @@ function buildDashboard(requestedDays, requestedPeriod) {
   const operationTotals = { observed: ops.length, started: ops.filter(function (o) { return o.started; }).length, completed: ops.filter(function (o) { return o.completed; }).length, failed: ops.filter(function (o) { return o.failed; }).length, cancelled: ops.filter(function (o) { return o.cancelled; }).length };
   return {
     ok: true, analytics_version: 3, generated_at: now.toISOString(), period_days: days,
-    period_start: dateKeys[0], period_end: dateKeys[dateKeys.length - 1], time_zone: timeZone,
-    period_mode: sinceUpdate ? 'since_update' : 'days',
+    period_start: firstDate, period_end: dateKeys[dateKeys.length - 1], time_zone: timeZone,
+    period_mode: allTime ? 'all_time' : sinceUpdate ? 'since_update' : 'days',
     measurement_started_at: periodStart ? periodStart.toISOString() : null,
     funnel: funnel, journey: journey, operation_totals: operationTotals, data_quality: quality,
     failure_reasons: reasonRows(failures), cancellation_reasons: reasonRows(cancellations),
