@@ -17,6 +17,10 @@ const chains = [
   ['Avalanche','#e94246','M5 24 16 5l3 6-7 13zm11 0 5-9 6 9z'],
 ] as const;
 
+function ExternalArrow() {
+  return <svg aria-hidden="true" className="inline-block size-4 align-middle" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 13L13 3M4 3h9v9"/></svg>;
+}
+
 function NetworkStrip() {
   return <ul aria-label="Scan coverage" className="mx-auto mt-6 flex max-w-[860px] flex-wrap justify-center gap-y-5 sm:mt-8">
     {chains.map(([name,color,path])=>
@@ -104,14 +108,39 @@ export default function FinderIntro({ toolIcon, address, busy, error, onAddressC
       </div>
       <p id="finder-help" className="mt-3 text-sm leading-6 text-gray-300">Read-only scan. No wallet connection required.</p>
       <NetworkStrip/>
-      <div aria-label="Dust Sweeper directory listings" className="mx-auto mt-7 flex max-w-2xl flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/10 pt-5 sm:mt-10">
-        <span className="w-full text-sm text-gray-300 sm:w-auto sm:text-base">Listed on</span>
-        <a href="https://www.alchemy.com/dapps/dust-sweeper-tool" target="_blank" rel="noopener noreferrer" aria-label="View Dust Sweeper on Alchemy (opens in a new tab)" className="flex min-h-11 w-[40%] items-center transition hover:brightness-125 sm:w-40">
-          <img src="/alchemy-logo.png" alt="Alchemy" width={288} height={62} className="h-auto w-full"/>
-        </a>
-        <a href="https://dappradar.com/dapp/dust-sweeper-tool" target="_blank" rel="noopener noreferrer" aria-label="View Dust Sweeper on DappRadar (opens in a new tab)" className="flex min-h-11 w-[43%] items-center transition hover:brightness-125 sm:w-44">
-          <img src="/dappradar-logo.png" alt="DappRadar" width={1200} height={227} className="h-auto w-full"/>
-        </a>
+      <section aria-labelledby="listing-title" className="mt-9 sm:mt-11">
+        <div className="mx-auto max-w-5xl border-t border-white/25 pt-7 sm:pt-9">
+          <h2 id="listing-title" className="text-xl font-bold sm:text-2xl">Listed on:</h2>
+          <p className="mt-2 text-sm text-gray-300 sm:text-base">Find Dust Sweeper Tool in independent Web3 directories.</p>
+        </div>
+        <div className="mt-6 grid gap-3 lg:grid-cols-2">
+          {[
+            ['Alchemy','/alchemy-logo.png','https://www.alchemy.com/dapps/dust-sweeper-tool'],
+            ['DappRadar','/dappradar-logo.png','https://dappradar.com/dapp/dust-sweeper-tool'],
+          ].map(([name,logo,url]) => (
+            <a key={name} href={url} target="_blank" rel="noopener noreferrer"
+              aria-label={`View our listing on ${name} (opens in a new tab)`}
+              className="group flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-purple-200/60 bg-white/[0.025] px-3 transition hover:border-purple-200 hover:bg-purple-500/10 sm:min-h-[104px] sm:px-9">
+              <img src={logo} alt={name} className="h-auto w-[45%] max-w-[220px]"/>
+              <span className="shrink-0 rounded-xl border border-purple-200/70 px-2 py-3 text-xs font-medium text-purple-100 group-hover:bg-purple-500/20 sm:px-5 sm:text-base">View our listing <ExternalArrow/></span>
+            </a>
+          ))}
+        </div>
+      </section>
+      <div className="mx-auto mt-8 max-w-5xl border-t border-white/20 pt-5 sm:pt-7">
+        <div className="mx-auto grid max-w-3xl divide-y divide-white/25 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {[
+            {name:'Alchemy',url:'https://www.alchemy.com/',caption:'Wallet data',mark:<img src="/alchemy-logo.png" alt="Alchemy" className="w-28"/>},
+            {name:'LI.FI',url:'https://li.fi/',caption:'Swap & Bridge',mark:<><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M3 4L14 1v6L3 10zM3 12l8-2v5l-8 2zM3 19l14-3v6H3zM14 9l8-2v6l-8 2z"/></svg>LI.FI</>},
+            {name:'GoPlus Security',url:'https://gopluslabs.io/',caption:'Token security',mark:<><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 text-emerald-400" stroke="currentColor" strokeWidth="2" fill="none"><path d="M12 2l9 3v6q0 7-9 11Q3 18 3 11V5zM8 11l3 3 5-5"/></svg>GoPlus Security</>},
+          ].map(({name,url,caption,mark})=>(
+            <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name} — ${caption} (opens in a new tab)`}
+              className="group py-3 text-sm text-gray-300 hover:text-white sm:py-0">
+              <span className="flex min-h-7 items-center justify-center gap-2 font-bold text-white group-hover:text-purple-200 sm:text-base">{mark}<ExternalArrow/></span>
+              <span className="mt-1 block">{caption}</span>
+            </a>
+          ))}
+        </div>
       </div>
     </section>
   );
