@@ -102,6 +102,7 @@ type DashboardData = {
   asset_buckets: BucketRow[];
   value_buckets: BucketRow[];
   dust_value_buckets: BucketRow[];
+  tool_events?: CountRow[];
   feature_usage: CountRow[];
   route_statuses: CountRow[];
   route_tools: CountRow[];
@@ -121,9 +122,9 @@ function num(value: number) {
 function MetricCard({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 shadow-xl">
-      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-500">{label}</div>
+      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400">{label}</div>
       <div className="mt-2 text-3xl font-black tracking-tight text-white">{value}</div>
-      {note ? <div className="mt-1 text-xs font-semibold text-gray-500">{note}</div> : null}
+      {note ? <div className="mt-1 text-xs font-semibold text-gray-400">{note}</div> : null}
     </div>
   );
 }
@@ -167,14 +168,14 @@ function DailyChart({ rows }: { rows: DailyRow[] }) {
                   ) : null}
                 </div>
               </div>
-              <div className="mt-2 -rotate-45 whitespace-nowrap text-[9px] font-semibold text-gray-600">
+              <div className="mt-2 -rotate-45 whitespace-nowrap text-[9px] font-semibold text-gray-400">
                 {row.date.slice(5)}
               </div>
             </div>
           );
         })}
       </div>
-      <div className="mt-8 flex flex-wrap gap-4 text-xs font-semibold text-gray-500">
+      <div className="mt-8 flex flex-wrap gap-4 text-xs font-semibold text-gray-400">
         <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-white/10" /> Sessions</span>
         <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> Sessions with recovery completed</span>
       </div>
@@ -188,7 +189,7 @@ function GroupTable({ title, rows }: { title: string; rows: GroupRow[] }) {
       <h2 className="text-lg font-black text-white">{title}</h2>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="border-b border-white/10 text-[9px] font-black uppercase tracking-wide text-gray-600">
+          <thead className="border-b border-white/10 text-[9px] font-black uppercase tracking-wide text-gray-400">
             <tr>
               <th className="pb-3 pr-4">Name</th>
               <th className="pb-3 pr-4 text-right">Sessions</th>
@@ -213,7 +214,7 @@ function GroupTable({ title, rows }: { title: string; rows: GroupRow[] }) {
                 <td className="py-3 text-right font-black text-purple-300">{pct(row.conversion_rate)}</td>
               </tr>
             )) : (
-              <tr><td colSpan={8} className="py-8 text-center text-gray-600">No data yet.</td></tr>
+              <tr><td colSpan={8} className="py-8 text-center text-gray-400">No data yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -252,7 +253,7 @@ function BucketTable({ title, rows, kind }: { title: string; rows: BucketRow[]; 
       <h2 className="text-lg font-black text-white">{title}</h2>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="border-b border-white/10 text-[9px] font-black uppercase tracking-wide text-gray-600">
+          <thead className="border-b border-white/10 text-[9px] font-black uppercase tracking-wide text-gray-400">
             <tr>
               <th className="pb-3 pr-4">Bucket</th>
               <th className="pb-3 pr-4 text-right">Scans</th>
@@ -273,7 +274,7 @@ function BucketTable({ title, rows, kind }: { title: string; rows: BucketRow[]; 
                 <td className="py-3 text-right font-black text-purple-300">{pct(row.conversion_rate)}</td>
               </tr>
             )) : (
-              <tr><td colSpan={6} className="py-8 text-center text-gray-600">No data yet.</td></tr>
+              <tr><td colSpan={6} className="py-8 text-center text-gray-400">No data yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -294,10 +295,45 @@ function CountTable({ title, rows, note, total }: { title: string; rows: CountRo
             <span className="min-w-0 break-words text-sm font-bold text-gray-300">{row.name || "(not set)"}</span>
             <span className="shrink-0 text-sm font-black text-white">{num(row.count)}</span>
           </div>
-        )) : <div className="py-8 text-center text-sm text-gray-600">No data yet.</div>}
+        )) : <div className="py-8 text-center text-sm text-gray-400">No data yet.</div>}
       </div>
     </section>
   );
+}
+
+const tools = [
+  ["finder","Dust Finder","#dbb4ff","wallet_scan"],
+  ["wallet","Wallet","#76bdff","portfolio_scan"],
+  ["bridge","Bridge","#64e6db","bridge"],
+  ["swap","Swap","#f6a7ed","swap"],
+  ["safety","Scam Scan","#ffcb74","scam_scan"],
+] as const;
+
+function ToolSummary({data}: {data: DashboardData}) {
+  const count = (rows:CountRow[], key:string) => rows.find(row=>row.name===key)?.count ?? 0;
+  const events=data.tool_events;
+  return <section id="tools" className="mt-8 scroll-mt-5">
+    <h2 className="text-xl font-bold">Feature usage</h2>
+    <p className="mt-1 text-sm text-gray-400">Unique sessions per tool. Sessions can use multiple tools and include retries.</p>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {tools.map(([key,label,color,event])=>{
+        const active=count(data.feature_usage,key);
+        const trade=key==="swap"||key==="bridge";
+        const prefix=trade?event+"_execution":event;
+        return <article key={key} className="rounded-2xl border p-4" style={{borderColor:color+"44",background:"linear-gradient(150deg,"+color+"13,#101019)"}}>
+          <h3 className="font-bold" style={{color}}>{label}</h3>
+          <div className="my-2 flex items-baseline gap-2"><strong className="text-3xl">{num(active)}</strong><span className="text-xs text-gray-300">sessions</span></div>
+          <div className="h-1 overflow-hidden rounded bg-white/10"><div className="h-full" style={{background:color,width:Math.min(100,100*active/Math.max(1,data.funnel.sessions))+"%"}}/></div>
+          <p className="mt-2 text-xs text-gray-400">{data.funnel.sessions?pct(100*active/data.funnel.sessions):"—"} of all sessions</p>
+          {events && <dl className="mt-4 space-y-1 text-xs text-gray-300">
+            {[[trade?"Trade started":"Scan started",prefix+"_started"],[trade?"Trade completed":"Scan completed",event+"_completed"],["Failed",prefix+"_failed"],...(trade?[["Cancelled",event+"_cancelled"]]:[])].map(([name,id])=>
+              <div key={id} className="flex justify-between"><dt>{name}</dt><dd className="font-semibold text-white">{num(count(events,id))}</dd></div>)}
+          </dl>}
+        </article>;
+      })}
+    </div>
+    {!events && <p className="mt-3 text-xs text-amber-200">Update Apps Script to see scan and trade outcomes by tool.</p>}
+  </section>;
 }
 
 export default function AnalyticsDashboardPage() {
@@ -364,11 +400,11 @@ export default function AnalyticsDashboardPage() {
 
   if (!data) {
     return (
-      <div className="min-h-[72vh] bg-[#060609] px-5 py-16 text-white">
+      <div className="min-h-[72vh] bg-[radial-gradient(ellipse_at_top,#19122b,transparent_700px)] bg-[#060609] px-5 py-16 text-white">
         <div className="mx-auto max-w-md rounded-3xl border border-white/10 bg-white/[0.035] p-8 shadow-2xl">
           <div className="text-[10px] font-black uppercase tracking-[0.22em] text-purple-300">Dust Sweeper</div>
           <h1 className="mt-3 text-3xl font-black tracking-tight">Analytics Dashboard</h1>
-          <p className="mt-3 text-sm leading-6 text-gray-500">
+          <p className="mt-3 text-sm leading-6 text-gray-400">
             Enter the dashboard password configured in Vercel. Analytics never stores wallet addresses, token contract addresses, private keys or seed phrases.
           </p>
 
@@ -403,14 +439,14 @@ export default function AnalyticsDashboardPage() {
   const hasHistoricalGaps = quality && (quality.missing_operation_sessions > 0 || quality.unclassified_submission_sessions > 0);
 
   return (
-    <div className="min-h-screen bg-[#060609] px-4 py-8 text-white md:px-8">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,#19122b,transparent_700px)] bg-[#060609] px-4 py-8 text-white md:px-8">
       <div className="mx-auto max-w-7xl">
         <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <div className="text-[10px] font-black uppercase tracking-[0.22em] text-purple-300">Dust Sweeper</div>
-            <h1 className="mt-2 text-3xl font-black tracking-tight md:text-4xl">Conversion Analytics</h1>
-            <p className="mt-2 text-sm text-gray-600">Updated {lastUpdated}</p>
-            {data.period_start && data.period_end ? <p className="mt-1 text-xs text-gray-500">{data.period_start} – {data.period_end} · {data.time_zone}</p> : null}
+            <h1 className="mt-2 text-3xl font-black tracking-tight md:text-4xl">Dust Sweeper Analytics</h1>
+            <p className="mt-2 text-sm text-gray-400">Updated {lastUpdated}</p>
+            {data.period_start && data.period_end ? <p className="mt-1 text-xs text-gray-400">{data.period_start} – {data.period_end} · {data.time_zone}</p> : null}
             {data.period_mode === "since_update" && data.measurement_started_at ? <p className="mt-2 text-xs text-purple-200">Nova medição desde {new Date(data.measurement_started_at).toLocaleString("pt-BR", { timeZone: data.time_zone || "UTC" })} · {data.time_zone || "UTC"}. Histórico preservado.</p> : null}
           </div>
 
@@ -420,7 +456,7 @@ export default function AnalyticsDashboardPage() {
                 key={option}
                 onClick={() => changeDays(option)}
                 disabled={loading}
-                className={`rounded-xl px-4 py-2 text-sm font-black ${days === option ? "bg-white text-black" : "border border-white/10 bg-white/[0.04] text-gray-400"}`}
+                className={`rounded-xl px-4 py-2 text-sm font-black ${days === option ? "bg-purple-700 text-white" : "border border-white/10 bg-white/[0.04] text-gray-400"}`}
               >
                 {option === "since_update" ? "Desde a atualização" : `${option} days`}
               </button>
@@ -446,6 +482,9 @@ export default function AnalyticsDashboardPage() {
           </div>
         ) : null}
 
+        <nav aria-label="Analytics sections" className="mt-6 flex flex-wrap gap-2">
+          {["Tools","Recovery","Routes","Audience","Balances"].map(label=><a key={label} href={"#"+label.toLowerCase()} className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold hover:border-purple-300">{label} ↓</a>)}
+        </nav>
         <section className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard label="Sessions" value={num(f.sessions)} note={data.period_mode === "since_update" ? "Desde o início da nova medição" : `${data.period_days}-day period`} />
           <MetricCard label="Finder scans" value={num(f.scans)} note={`${pct(f.scan_rate)} of sessions`} />
@@ -453,9 +492,11 @@ export default function AnalyticsDashboardPage() {
           <MetricCard label="Recovery completed" value={num(f.recovery_completed)} note={`${pct(f.total_recovery_rate)} of sessions`} />
         </section>
 
-        <section className="mt-6 grid gap-6 lg:grid-cols-[360px_1fr]">
+        <ToolSummary data={data}/>
+        <h2 id="recovery" className="mt-9 scroll-mt-5 text-xl font-bold">Dust Finder · Recovery</h2>
+        <section className="mt-6 grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
           <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 shadow-xl">
-            <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-600">Finder funnel</div>
+            <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400">Finder funnel</div>
             <p className="mt-2 text-xs leading-5 text-gray-400">Unique sessions that reached each stage during the period. A session can appear at a later stage even if an earlier event was not recorded.</p>
             <div className="mt-4 space-y-2">
               <FunnelStep label="Sessions" value={f.sessions} />
@@ -495,7 +536,7 @@ export default function AnalyticsDashboardPage() {
               </section>
             ) : null}
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 shadow-xl">
-              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-600">Daily trend</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400">Daily trend</div>
               <h2 className="mt-1 text-lg font-black text-white">Sessions and recoveries</h2>
               <DailyChart rows={data.daily} />
             </div>
@@ -520,7 +561,7 @@ export default function AnalyticsDashboardPage() {
               ] as const).map(([label, value]) => (
                 <div key={label} className="rounded-2xl bg-black/20 p-4">
                   <div className="text-xs font-semibold text-gray-400">{label}</div>
-                  <div className="mt-2 text-2xl font-black">{num(value)}</div>
+                  <div className="mt-2 text-2xl font-black" style={{color:label==="Completed"?"#55e9bb":label==="Had a failure"?"#fda4af":label==="Had a cancellation"?"#ffcb74":"#dbb4ff"}}>{num(value)}</div>
                 </div>
               ))}
             </div>
@@ -541,6 +582,7 @@ export default function AnalyticsDashboardPage() {
           </details>
         ) : null}
 
+        <h2 id="audience" className="mt-9 scroll-mt-5 text-xl font-bold">Audience & acquisition</h2>
         <section className="mt-6 grid gap-6 xl:grid-cols-2">
           <GroupTable title="Traffic sources" rows={data.sources} />
           <GroupTable title="Campaigns" rows={data.campaigns} />
@@ -548,20 +590,22 @@ export default function AnalyticsDashboardPage() {
           <GroupTable title="Devices" rows={data.devices} />
         </section>
 
+        <h2 id="balances" className="mt-9 scroll-mt-5 text-xl font-bold">First scan · Balances</h2>
         <section className="mt-6 grid gap-6 xl:grid-cols-2">
           <BucketTable title="Recovery by assets found" rows={data.asset_buckets} kind="asset" />
           <BucketTable title="Recovery by priced wallet value" rows={data.value_buckets} kind="value" />
           <BucketTable title="Recovery by low-value asset total" rows={data.dust_value_buckets} kind="value" />
-          <CountTable title="Feature usage" rows={data.feature_usage} note="Unique sessions per feature." />
+
         </section>
 
+        <h2 id="routes" className="mt-9 scroll-mt-5 text-xl font-bold">Networks & routes</h2>
         <section className="mt-6 grid gap-6 xl:grid-cols-3">
           <CountTable title="Recovery route statuses" rows={data.route_statuses} note="Unique Finder sessions per observed status." />
           <CountTable title="LI.FI tools selected" rows={data.route_tools} note="Unique Finder sessions with an explicitly selected route, per tool." />
-          <CountTable title="Selected recovery chains" rows={data.recovery_chains} note="Unique Finder sessions per selected source chain." />
+          <CountTable title="Selected recovery chains" rows={data.recovery_chains.map(row=>({...row,name:({"1":"Ethereum","56":"BNB Chain","137":"Polygon","42161":"Arbitrum","8453":"Base","10":"Optimism","43114":"Avalanche"} as Record<string,string>)[row.name]??row.name}))} note="Unique Finder sessions per selected source chain." />
         </section>
 
-        <footer className="mt-8 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-xs leading-5 text-gray-600">
+        <footer className="mt-8 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-xs leading-5 text-gray-400">
           Metrics count anonymous sessions, except the identified operations section. A session or operation can have a failure or cancellation and later complete a recovery; these totals are not mutually exclusive. Reason counts can overlap when a session encounters several reasons. Bucket tables use the first observed Finder scan. The analytics system does not store wallet addresses, token contract addresses, transaction hashes, private keys, seed phrases, or exact wallet holdings.
         </footer>
       </div>

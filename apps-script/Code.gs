@@ -19,6 +19,7 @@ const EXTRA_HEADERS = [
 ];
 const EVENT_HEADERS = BASE_HEADERS.concat(EXTRA_HEADERS);
 const FAILURE_NAMES = {
+  simulation_failed: 'Route simulation failed',
   user_cancelled: 'User declined or cancelled', insufficient_gas: 'Insufficient funds for gas',
   wrong_network: 'Wallet network mismatch', price_changed: 'Quote, slippage or price changed',
   network_error: 'Connection or RPC error', transaction_reverted: 'Transaction reverted',
@@ -199,6 +200,7 @@ function buildDashboard(requestedDays, requestedPeriod) {
   }
   // Old rows retain receipt time. Missing history is never fabricated.
   records.sort(function (a, b) { return a.timestamp - b.timestamp || a.row - b.row; });
+  const toolEvents = dict();
   const sessions = dict(), featureCounts = dict(), routeStatuses = dict(), routeTools = dict(), chains = dict();
   const failures = dict(), cancellations = dict(), operations = dict();
   const missingOperations = new Set(), unclassifiedSubmissions = new Set();
@@ -210,6 +212,9 @@ function buildDashboard(requestedDays, requestedPeriod) {
     session.events[record.event] = true;
     ['source', 'medium', 'campaign', 'language', 'device'].forEach(function (key) { fillFirstReal(session, key, record[key]); });
     if (record.feature) incrementUnique(featureCounts, record.feature, id);
+    if (/^(wallet_scan|portfolio_scan|scam_scan)_(started|completed|failed)$|^(bridge|swap)_(execution_started|execution_failed|completed|cancelled)$/.test(record.event)) {
+      incrementUnique(toolEvents, record.event, id);
+    }
     const finder = isFinderRecord(record);
     if (finder) {
       session.finderRecords.push(record);
@@ -303,7 +308,7 @@ function buildDashboard(requestedDays, requestedPeriod) {
     asset_buckets: groupBuckets(list, 'asset_bucket', ['0', '1', '2_to_3', '4_to_10', '11_plus']),
     value_buckets: groupBuckets(list, 'value_bucket', ['0', 'lt_1', '1_to_5', '5_to_20', '20_to_100', '100_plus']),
     dust_value_buckets: groupBuckets(list, 'dust_value_bucket', ['0', 'lt_1', '1_to_5', '5_to_20', '20_to_100', '100_plus', '20_plus']),
-    feature_usage: mapUniqueCounts(featureCounts), route_statuses: mapUniqueCounts(routeStatuses), route_tools: mapUniqueCounts(routeTools), recovery_chains: mapUniqueCounts(chains)
+    tool_events: mapUniqueCounts(toolEvents), feature_usage: mapUniqueCounts(featureCounts), route_statuses: mapUniqueCounts(routeStatuses), route_tools: mapUniqueCounts(routeTools), recovery_chains: mapUniqueCounts(chains)
   };
 }
 

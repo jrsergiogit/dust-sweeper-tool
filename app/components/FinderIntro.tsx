@@ -39,32 +39,27 @@ function NetworkStrip() {
   </ul>;
 }
 
-// Decorative SVG ribbons. Only their position animates, with no per-frame JS.
-function Waves() {
-  return <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-[-80px] -z-10 h-[490px] w-screen -translate-x-1/2 overflow-hidden opacity-35 sm:opacity-60 lg:opacity-100">
-    <style>{'@media(prefers-reduced-motion:no-preference){@keyframes dustRibbon{from{transform:translateY(-7px)}to{transform:translateY(9px)}}.dust-ribbon{animation:dustRibbon 7s ease-in-out infinite alternate}}'}</style>
-    {[0,1].map(side=><div key={side} className={`absolute inset-y-0 w-[30%] bg-[radial-gradient(ellipse_at_center,#8c25ff35,transparent_67%)] [mask-image:linear-gradient(90deg,black_10%,transparent_98%)] ${side?'right-0 -scale-x-100':'left-0'}`}>
-      <svg viewBox="0 0 440 490" preserveAspectRatio="none" className="dust-ribbon size-full" style={{animationDelay:side?'-6s':'0s'}}>
-        {Array.from({length:56},(_,i)=>{
-          const t=i/55;
-          const y=side ? 240*t+35 : 280*t+54;
-          return <path key={i} d={`M-12 ${y} C105 ${y-55+side*40} 155 ${360-225*t} 235 ${219-18*t} S350 ${80+210*t} 450 215`}
-            stroke={i%11===1?'#55ecff':i%4?'#bb67ff':'#f6cdff'} strokeWidth={i%6===0?2:1.3} opacity={i%7===0?.97:.55} strokeLinecap="round" strokeDasharray={`0.1 ${4+i%4}`} fill="none"/>;
+const dots = (
+  <div aria-hidden="true" className="pointer-events-none absolute left-1/2 -top-20 -z-10 h-[490px] w-screen -translate-x-1/2 overflow-hidden opacity-40 sm:opacity-80">
+    <style>{'@media(prefers-reduced-motion:no-preference){@keyframes dustTwinkle{from{opacity:.32}to{opacity:.95}}.dust-dots{animation:dustTwinkle 4s ease-in-out infinite alternate}}'}</style>
+    {[0,1].map(side=><svg key={side} viewBox="0 0 440 490" preserveAspectRatio="none"
+      className={`absolute h-full w-[30%] [mask-image:linear-gradient(90deg,black_10%,transparent_98%)] ${side?'right-0 -scale-x-100':'left-0'}`}>
+      {[0,1,2,3].map(group=><g key={group} className="dust-dots" style={{animationDelay:`-${group*1.8+side}s`,animationDuration:`${3.5+group*.6}s`}}>
+        {Array.from({length:22},(_,n)=>{
+          const i=n*4+group;
+          return <circle key={i} cx={(i*113+side*29)%380} cy={30+(i*i*37+side*41)%375} r={i%9===0?1.9:0.9} fill={i%7===0?'#5ffcff':'#be72ff'}/>;
         })}
-        {Array.from({length:85},(_,i)=><circle key={i} cx={(i*113+side*29)%380} cy={30+(i*i*37+side*41)%375} r={i%9===0?1.9:0.9} fill={i%7===0?'#5ffcff':'#be72ff'} opacity=".85"/>)}
-      </svg>
-    </div>)}
-  </div>;
-}
-
-const ribbons = <Waves/>;
+      </g>)}
+    </svg>)}
+  </div>
+);
 
 /** Public-address scan only. No wallet connection or transaction on this screen. */
 export default function FinderIntro({ toolIcon, address, busy, error, onAddressChange, onScan }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   return (
     <section aria-labelledby="finder-title" className="relative isolate mx-auto max-w-[1120px] pt-1 text-center text-white sm:pt-3">
-      {ribbons}
+      {dots}
       <p className="text-xs font-bold uppercase tracking-[0.26em] text-purple-300 sm:text-base">Dust Finder</p>
       <h1 id="finder-title" className="mt-3 text-[clamp(1.55rem,7.4vw,4rem)] font-extrabold leading-[1.1] tracking-tight">
         Find forgotten crypto.
