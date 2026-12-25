@@ -33,6 +33,22 @@ function ToolIcon({ name }: { name: string }) {
   );
 }
 
+const toolTheme = {
+  finder:  { ink: '#dbb4ff', start: '#7434ac', end: '#412479' },
+  alchemy: { ink: '#76bdff', start: '#215eaf', end: '#163663' },
+  bridge:  { ink: '#64e6db', start: '#106d71', end: '#103e50' },
+  swap:    { ink: '#f6a7ed', start: '#983c89', end: '#542354' },
+  safety:  { ink: '#ffcb74', start: '#895111', end: '#543318' },
+};
+
+function ToolBadge({name}: {name: keyof typeof toolTheme}) {
+  const {ink}=toolTheme[name];
+  return <span aria-hidden="true" className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl border"
+    style={{color:ink, backgroundColor:ink+'14', borderColor:ink+'44'}}>
+    <ToolIcon name={name}/>
+  </span>;
+}
+
 // --- SUA CARTEIRA PARA RECEBIMENTO DE COMISSÕES / PAGAMENTO ---
 const MY_WALLET = COMMISSION_WALLET;
 
@@ -1078,7 +1094,7 @@ export default function AppPortal() {
     { id: 'bridge', label: 'Bridge', description: 'Move across networks' },
     { id: 'swap', label: 'Swap', description: 'Exchange tokens' },
     { id: 'safety', label: 'Scam Scan', description: 'Check token risks' }
-  ];
+  ] as const;
 
   const notice = lastCheck && filteredAssets.includes(lastCheck.token) &&
     !riskReason(lastCheck.token,tokenRiskChecks[tokenRiskKey(lastCheck.token)]?.result) ? lastCheck : null;
@@ -1262,36 +1278,25 @@ export default function AppPortal() {
     </div>
 
   );
-  const compactResults = activeTab === 'finder' && scanStep === 'result' && !selectedRecoveryToken;
   const toolSwitcher = (
-    <nav style={compactResults ? {maxWidth:900,marginInline:'auto'}:undefined} id="tools" aria-label="Wallet tools" className="relative z-20 mb-5 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b0e16]/95 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.25)] sm:rounded-[24px] sm:p-2">
+    <nav id="tools" aria-label="Wallet tools" className="relative z-20 mx-auto mb-5 max-w-[1080px] scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b0e16]/95 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.25)] sm:rounded-[24px] sm:p-2">
       <div className="grid grid-cols-5 gap-1 sm:gap-2">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            style={compactResults ? {minHeight:60,paddingBlock:4,background:activeTab===tab.id?'linear-gradient(120deg,#7434ac,#412479)':undefined}:undefined}
-            type="button"
-            onClick={() => selectTool(tab.id)}
-            disabled={executionBusy && activeTab !== tab.id}
-            aria-pressed={activeTab === tab.id}
-            aria-label={`${tab.label}: ${tab.description}`}
-            className={`group min-h-[68px] min-w-0 rounded-xl border px-0.5 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[96px] sm:px-2 sm:py-3 lg:min-h-[88px] lg:px-3 ${
-              activeTab === tab.id
-                ? 'border-purple-400/40 bg-gradient-to-br from-purple-500/25 to-indigo-500/15 shadow-[0_8px_24px_rgba(88,28,135,0.18)]'
-                : 'border-transparent bg-transparent hover:border-white/15 hover:bg-white/[0.05]'
-            }`}
-          >
-            <span className="flex h-full flex-col items-center justify-center gap-1.5 lg:flex-row lg:justify-start lg:gap-3">
-              <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11 max-sm:h-8 max-sm:w-8 ${
-                activeTab === tab.id ? 'bg-purple-400/15 text-purple-200' : 'bg-white/[0.04] text-gray-300 group-hover:text-white'
-              }`}><ToolIcon name={tab.id} /></span>
-              <span className="min-w-0 text-center lg:text-left">
-                <span className={`flex min-h-[26px] items-center justify-center whitespace-normal text-[12px] font-semibold leading-[17px] sm:min-h-9 sm:text-sm sm:leading-[18px] lg:min-h-0 lg:justify-start lg:text-[15px] lg:leading-5 ${activeTab === tab.id ? 'text-white' : 'text-gray-200 group-hover:text-white'}`}>{tab.label}</span>
-                {!compactResults && <span className="mt-1 hidden text-[13px] leading-[18px] text-gray-300 xl:block">{tab.description}</span>}
+        {tabs.map(tab => {
+          const selected = activeTab === tab.id;
+          const {ink,start,end} = toolTheme[tab.id];
+          return (
+            <button key={tab.id} type="button" onClick={() => selectTool(tab.id)}
+              disabled={executionBusy && !selected} aria-pressed={selected}
+              aria-label={`${tab.label}: ${tab.description}`} title={tab.description}
+              style={selected ? {background:`linear-gradient(120deg,${start},${end})`,borderColor:ink+'aa',boxShadow:`0 3px 18px ${start}42`} : undefined}
+              className="flex min-h-[60px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.025] px-0.5 py-1 text-white transition-colors enabled:hover:border-white/40 enabled:hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40 md:flex-row md:gap-2">
+              <span style={{color:selected?'white':ink}} className="flex shrink-0 items-center justify-center max-sm:[&>svg]:size-5">
+                <ToolIcon name={tab.id}/>
               </span>
-            </span>
-          </button>
-        ))}
+              <span className="flex min-h-7 items-center justify-center text-center text-[11px] font-semibold leading-tight sm:text-sm lg:text-lg">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
     </nav>
   );
@@ -1328,7 +1333,7 @@ export default function AppPortal() {
               <div className="animate-in fade-in zoom-in-95 duration-300">
                 {scanStep !== 'result' ? (
                   <>
-                    <FinderIntro
+                    <FinderIntro toolIcon={<ToolIcon name="finder"/>}
                       address={userAddressInput} busy={scanStep === 'scanning'} error={scanError}
                       onAddressChange={value => { setUserAddressInput(value); setScanError(''); }}
                       onScan={() => { void handleScan(); }}
@@ -1464,9 +1469,9 @@ export default function AppPortal() {
                 <div className="space-y-5 animate-in fade-in zoom-in-95 duration-300">
                   <div className="rounded-[32px] border border-white/10 bg-gradient-to-br from-white/[0.06] to-white/[0.015] p-6 shadow-2xl sm:p-8">
                     <div className="mb-6 flex items-start gap-4">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-purple-400/15 bg-purple-500/10 text-2xl">🔎</div>
+                      <ToolBadge name="alchemy"/>
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-300">Wallet explorer</span>
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-300">Wallet explorer</span>
                         <h2 className="mt-1 text-2xl font-black text-white">What’s in your wallet?</h2>
                         <p className="mt-1 text-sm text-gray-400">Discover your assets, networks, portfolio value and low-value balances.</p>
                       </div>
@@ -1481,12 +1486,12 @@ export default function AppPortal() {
                           onChange={e => setPortfolioAddress(e.target.value)}
                           onKeyDown={e => { if (e.key === 'Enter') loadPortfolio(); }}
                           placeholder="Paste wallet address (0x...)"
-                          className="min-w-0 flex-1 bg-transparent px-4 py-3.5 font-mono text-sm text-white outline-none placeholder:text-gray-600"
+                          className="min-w-0 flex-1 bg-transparent px-4 py-3.5 font-mono text-sm text-white rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-blue-300 placeholder:text-gray-400"
                         />
                         <button
                           onClick={loadPortfolio}
                           disabled={portfolioLoading}
-                          className="inline-flex h-[56px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-7 text-xs font-black uppercase tracking-[0.14em] text-white shadow-[0_14px_32px_rgba(109,40,217,0.30)] transition hover:from-purple-500 hover:to-indigo-500 hover:shadow-[0_16px_38px_rgba(109,40,217,0.42)] focus:outline-none focus:ring-2 focus:ring-purple-400/40 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[190px]"
+                          className="inline-flex min-h-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 px-6 text-base font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[190px]"
                         >
                           {portfolioLoading ? 'Analyzing...' : 'Analyze Wallet →'}
                         </button>
@@ -1502,7 +1507,7 @@ export default function AppPortal() {
 
                   {!portfolioScanned ? (
                     <div className="rounded-[28px] border border-dashed border-white/10 bg-white/[0.025] p-10 text-center shadow-xl sm:p-14">
-                      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-purple-400/15 bg-purple-500/10 text-3xl">🔎</div>
+                      <div className="mb-4 flex justify-center"><ToolBadge name="alchemy"/></div>
                       <h3 className="mt-5 text-xl font-black text-white">See what your wallet holds</h3>
                       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">Enter any public EVM wallet address to see balances, networks and portfolio value.</p>
                     </div>
@@ -1525,8 +1530,8 @@ export default function AppPortal() {
             {activeTab === 'bridge' && (
               <div className="overflow-hidden rounded-[32px] border border-white/10 bg-[#09090b] p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-300">
                 <div className="mb-3 flex items-center gap-3 px-4 pt-4">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-xl">🌉</span>
-                  <div><p className="text-[10px] font-bold uppercase tracking-widest text-purple-300">Cross-chain</p><h2 className="font-black text-white">Bridge assets</h2></div>
+                  <ToolBadge name="bridge"/>
+                  <div><p className="text-[10px] font-bold uppercase tracking-widest text-teal-300">Cross-chain</p><h2 className="font-black text-white">Bridge assets</h2></div>
                 </div>
                 <LiFiWidget integrator="DustSweeper_Bridge" config={bridgeConfig as any} />
               </div>
@@ -1536,8 +1541,8 @@ export default function AppPortal() {
             {activeTab === 'swap' && (
               <div className="overflow-hidden rounded-[32px] border border-white/10 bg-[#09090b] p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-300">
                 <div className="mb-3 flex items-center gap-3 px-4 pt-4">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-xl">🔄</span>
-                  <div><p className="text-[10px] font-bold uppercase tracking-widest text-blue-300">Trade</p><h2 className="font-black text-white">Swap tokens</h2></div>
+                  <ToolBadge name="swap"/>
+                  <div><p className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">Trade</p><h2 className="font-black text-white">Swap tokens</h2></div>
                 </div>
                 <LiFiWidget integrator="DustSweeper" config={swapConfig as any} />
               </div>
@@ -1556,8 +1561,8 @@ export default function AppPortal() {
                       </div>
                     )}
 
-                    <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-purple-400/20 bg-purple-500/10 text-3xl shadow-[0_0_35px_rgba(139,92,246,0.12)]">🛡️</div>
-                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-300">Token contract data</span>
+                    <div className="mb-4 flex justify-center"><ToolBadge name="safety"/></div>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">Scam Scan</span>
                     <h2 className="mt-2 text-2xl font-black text-white">Token contract data</h2>
                     <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-400">View contract and token indicators returned by GoPlus. Dust Sweeper does not classify or recommend tokens.</p>
 
@@ -1565,19 +1570,19 @@ export default function AppPortal() {
                       <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/25 shadow-inner shadow-black/20">
                         <input
                           type="text"
-                          placeholder="Token contract address (0x...)"
+                          aria-label="Token contract address" placeholder="Token contract address (0x...)"
                           value={tokenToScan}
                           onChange={(e) => {
                             setTokenToScan(e.target.value);
                             if (safetyError) setSafetyError('');
                           }}
-                          className="h-[56px] w-full bg-transparent px-5 font-mono text-sm text-white outline-none placeholder:text-gray-600"
+                          className="h-[56px] w-full bg-transparent px-5 font-mono text-sm text-white rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-amber-300 placeholder:text-gray-400"
                         />
                       </div>
                       <button
                         onClick={handleSafetyScan}
                         disabled={safetyStep === 'scanning'}
-                        className="inline-flex h-[56px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-6 text-xs font-black uppercase tracking-[0.14em] text-white shadow-[0_14px_32px_rgba(109,40,217,0.30)] transition hover:from-purple-500 hover:to-indigo-500 hover:shadow-[0_16px_38px_rgba(109,40,217,0.42)] focus:outline-none focus:ring-2 focus:ring-purple-400/40 disabled:cursor-not-allowed disabled:opacity-50 shrink-0 sm:min-w-[170px]"
+                        className="inline-flex min-h-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-amber-700 to-orange-800 px-6 text-base font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[190px]"
                       >
                         {safetyStep === 'scanning' ? 'Checking...' : 'Scan token →'}
                       </button>
@@ -1684,7 +1689,7 @@ function WalletResults({assets,address,total,review}:{
   return <section aria-label="Wallet results" className="mx-auto max-w-[900px] space-y-4">
     <div className="rounded-[26px] border border-purple-200/25 bg-gradient-to-b from-[#1b192c] via-[#100f1b] to-[#0c0b13] p-4 text-white sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 font-bold text-purple-200"><ToolIcon name="alchemy"/>Wallet overview</h3>
+        <h3 className="flex items-center gap-2 font-bold text-blue-300"><ToolIcon name="alchemy"/>Wallet overview</h3>
         <span className="font-mono text-sm text-gray-300">{shortAddr(address)}</span>
       </div>
       <div className="mt-4 text-center">
@@ -1799,7 +1804,7 @@ function RiskOverview({data,reset}:{data:any;reset:()=>void}) {
   return <section aria-label="Scam scan results" className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-widest text-purple-300">Scam Scan · GoPlus</p>
+        <p className="text-xs font-semibold uppercase tracking-widest flex items-center gap-2 text-amber-300"><ToolIcon name="safety"/>Scam Scan · GoPlus</p>
         <h3 className="mt-1 break-all text-2xl font-bold"><bdi>{symbol||name||'Token scan'}</bdi>
           {name&&symbol&&name.toLowerCase()!==symbol.toLowerCase()&& <bdi className="ml-2 text-base font-normal text-gray-300">{name}</bdi>}
         </h3>
