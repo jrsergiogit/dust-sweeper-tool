@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 type Props = {
   toolIcon: React.ReactNode;
@@ -58,26 +58,6 @@ const ribbons = <Waves/>;
 /** Public-address scan only. No wallet connection or transaction on this screen. */
 export default function FinderIntro({ toolIcon, address, busy, error, onAddressChange, onScan }: Props) {
   const [showHelp, setShowHelp] = useState(false);
-  const [pasteHint,setPasteHint] = useState('');
-  const field=useRef<HTMLInputElement>(null);
-  const paste=async()=>{
-    const input=field.current;
-    if (!input || busy) return;
-    const original=input.value;
-    try {
-      const value=(await navigator.clipboard.readText()).trim();
-      if (!input.isConnected || input.disabled || input.value!==original) return;
-      if (!/^0x[a-fA-F0-9]{40}$/.test(value)) {
-        setPasteHint('Copy a public wallet address beginning with 0x.');
-      } else {
-        setPasteHint('');
-        onAddressChange(value);
-      }
-    } catch {
-      setPasteHint('Clipboard unavailable. Paste your public address directly into the field.');
-    }
-    input.focus();
-  };
   return (
     <section aria-labelledby="finder-title" className="relative isolate mx-auto max-w-[1120px] pt-1 text-center text-white sm:pt-3">
       {ribbons}
@@ -100,16 +80,12 @@ export default function FinderIntro({ toolIcon, address, busy, error, onAddressC
           <div className="flex flex-col gap-3 md:flex-row md:gap-4">
             <div className="flex min-h-14 min-w-0 flex-1 items-center rounded-xl border border-purple-300/80 bg-black/50 px-2 focus-within:ring-2 focus-within:ring-purple-400 sm:min-h-[62px] sm:px-4">
               <span aria-hidden="true" className="mr-3 hidden shrink-0 text-purple-300 sm:block">{toolIcon}</span>
-              <input ref={field} id="finder-address" name="wallet-address" type="text" value={address}
-                onChange={event=>{setPasteHint('');onAddressChange(event.target.value);}} disabled={busy}
+              <input id="finder-address" name="wallet-address" type="text" value={address}
+                onChange={event=>onAddressChange(event.target.value)} disabled={busy}
                 aria-invalid={Boolean(error)} aria-describedby="finder-help finder-feedback"
                 autoComplete="off" autoCapitalize="none" spellCheck={false}
                 placeholder="Paste address starting with 0x..."
                 className="h-12 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-gray-400 placeholder:text-[11px] min-[360px]:placeholder:text-sm sm:placeholder:text-base disabled:opacity-60 sm:text-lg"/>
-              <button type="button" onClick={paste} disabled={busy} className="ml-1 flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-purple-100 hover:text-white sm:text-base">
-                <span className="mr-1 h-7 border-l border-white/25"/>
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="hidden size-5 sm:block" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 4H6a2 2 0 0 0-2 2v14q0 2 2 2h12q2 0 2-2V6q0-2-2-2h-2"/></svg>Paste
-              </button>
             </div>
             <button type="submit" disabled={busy} className="flex min-h-14 items-center justify-center gap-3 rounded-xl border border-fuchsia-300/30 bg-gradient-to-br from-fuchsia-500 via-purple-600 to-violet-600 px-6 text-lg font-bold shadow-[inset_0_2px_6px_#f8caff55,0_6px_25px_#9b19ff33] transition hover:brightness-110 disabled:cursor-wait disabled:opacity-70 md:w-[29%]">
               {busy && <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
@@ -118,7 +94,6 @@ export default function FinderIntro({ toolIcon, address, busy, error, onAddressC
           </div>
           <div id="finder-feedback" aria-live="polite">
             {error && <p id="finder-error" role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
-            {pasteHint && <p className="mt-2 text-sm text-amber-200">{pasteHint}</p>}
             {busy && <p role="status" className="mt-3 text-sm text-purple-200">Checking balances on 7 supported networks. This may take a moment.</p>}
           </div>
         </form>
