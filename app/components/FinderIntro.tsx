@@ -130,15 +130,15 @@ export default function FinderIntro({ toolIcon, address, busy, error, onAddressC
       <div className="mx-auto mt-8 max-w-5xl border-t border-white/20 pt-5 sm:pt-7">
         <div className="mx-auto grid max-w-3xl divide-y divide-white/25 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           {[
-            {name:'Alchemy',url:'https://www.alchemy.com/',caption:'Wallet data',mark:<img src="/alchemy-logo.png" alt="Alchemy" className="w-28"/>},
-            {name:'LI.FI',url:'https://li.fi/',caption:'Swap & Bridge',mark:<><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M3 4L14 1v6L3 10zM3 12l8-2v5l-8 2zM3 19l14-3v6H3zM14 9l8-2v6l-8 2z"/></svg>LI.FI</>},
-            {name:'GoPlus Security',url:'https://gopluslabs.io/',caption:'Token security',mark:<><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 text-emerald-400" stroke="currentColor" strokeWidth="2" fill="none"><path d="M12 2l9 3v6q0 7-9 11Q3 18 3 11V5zM8 11l3 3 5-5"/></svg>GoPlus Security</>},
-          ].map(({name,url,caption,mark})=>(
-            <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name} — ${caption} (opens in a new tab)`}
-              className="group py-3 text-sm text-gray-300 hover:text-white sm:py-0">
-              <span className="flex min-h-7 items-center justify-center gap-2 font-bold text-white group-hover:text-purple-200 sm:text-base">{mark}<ExternalArrow/></span>
+            {name:'Alchemy',caption:'Wallet data',mark:<img src="/alchemy-logo.png" alt="Alchemy" className="w-28"/>},
+            {name:'LI.FI',caption:'Swap & Bridge',mark:<><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="currentColor"><path d="M3 4L14 1v6L3 10zM3 12l8-2v5l-8 2zM3 19l14-3v6H3zM14 9l8-2v6l-8 2z"/></svg>LI.FI</>},
+            {name:'GoPlus Security',caption:'Token security',mark:<><svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 text-emerald-400" stroke="currentColor" strokeWidth="2" fill="none"><path d="M12 2l9 3v6q0 7-9 11Q3 18 3 11V5zM8 11l3 3 5-5"/></svg>GoPlus Security</>},
+          ].map(({name,caption,mark})=>(
+            <div key={name}
+              className="py-3 text-sm text-gray-300 sm:py-0">
+              <span className="flex min-h-7 items-center justify-center gap-2 font-bold text-white sm:text-base">{mark}</span>
               <span className="mt-1 block">{caption}</span>
-            </a>
+            </div>
           ))}
         </div>
       </div>
